@@ -1,0 +1,25 @@
+
+---
+const currentPath = Astro.url.pathname;
+
+const links = [
+  { href: "/calendar", label: "Calendar" },
+  { href: "/planner", label: "Planner" },
+  { href: "/library", label: "Library" },
+];
+---
+
+<aside class="sidebar">
+  <h2>Personal Workspace</h2>
+
+  <nav aria-label="Main navigation">
+    {links.map((link) => (
+      <a
+        href={link.href}
+        class:active={currentPath === link.href}
+      >
+        {link.label}
+      </a>
+    ))}
+  </nav>
+</aside>
