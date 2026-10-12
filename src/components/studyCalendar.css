@@ -1,0 +1,94 @@
+
+.study-calendar {
+  width: 100%;
+  margin-top: 24px;
+}
+
+/* Modal background */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+/* Event editor */
+.event-modal {
+  width: 100%;
+  max-width: 440px;
+  background: var(--background);
+  border-radius: 12px;
+  padding: 28px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+}
+
+.event-modal h2 {
+  font-size: 1.3rem;
+  margin: 0 0 24px;
+}
+
+.event-modal label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 18px;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.event-modal input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  background: var(--background);
+  color: var(--text);
+}
+
+.event-modal input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.event-modal .checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+.modal-actions button {
+  padding: 9px 16px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.modal-actions .primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.modal-actions .danger {
+  color: #c0392b;
+  margin-right: auto;
+}
+
+.modal-actions button:hover {
+  opacity: 0.85;
+}
