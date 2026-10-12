@@ -108,3 +108,35 @@ a {
     padding: 24px 18px;
   }
 }
+/* Calendar */
+
+.study-calendar {
+  width: 100%;
+  margin-top: 24px;
+  font-size: 0.9rem;
+}
+
+.study-calendar .fc {
+  --fc-border-color: var(--border);
+  --fc-today-bg-color: #f0f5fc;
+  --fc-button-bg-color: var(--accent);
+  --fc-button-border-color: var(--accent);
+  --fc-button-hover-bg-color: #285784;
+  --fc-button-active-bg-color: #20496f;
+}
+
+.study-calendar .fc-toolbar-title {
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+.study-calendar .fc-col-header-cell {
+  padding: 10px 0;
+}
+
+.study-calendar .fc-timegrid-slot {
+  height: 36px;
+}
+
+
+

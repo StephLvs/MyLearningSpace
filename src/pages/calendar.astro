@@ -1,14 +1,11 @@
-
 ---
 import MainLayout from "../layouts/mainLayout.astro";
+import StudyCalendar from "../components/studyCalendar";
 ---
 
 <MainLayout title="Calendar">
   <h1>Calendar</h1>
 
-  <p class="page-description">
-    My schedule, study sessions, and project events.
-  </p>
-
-  <p>The interactive calendar will appear here.</p>
+  <StudyCalendar client:load />
 </MainLayout>
+
