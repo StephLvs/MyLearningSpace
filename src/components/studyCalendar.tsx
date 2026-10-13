@@ -11,7 +11,7 @@ import type {
   EventClickArg,
   EventChangeArg,
 } from "@fullcalendar/core";
-import "./StudyCalendar.css";
+import "./studyCalendar.css";
 
 // Event's data structure
 // -----------------------------------------------------------------

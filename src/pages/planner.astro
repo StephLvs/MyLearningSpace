@@ -1,14 +1,16 @@
 
 ---
 import MainLayout from "../layouts/mainLayout.astro";
+import Planner from "../components/planner";
 ---
 
 <MainLayout title="Planner">
   <h1>Planner</h1>
 
   <p class="page-description">
-    Manage learning objectives and creative projects.
+    Organise your learning objectives and artistic projects.
   </p>
 
-  <p>My projects and tasks will appear here.</p>
+  <Planner client:load />
 </MainLayout>
+
