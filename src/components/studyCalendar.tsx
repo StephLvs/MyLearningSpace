@@ -1,16 +1,20 @@
-
-import { useEffect, useState } from "react";
+// React, FullCalendar, CSS Imports
+// -----------------------------------------------------------------
+import { useEffect, useState } from "react"; // React hooks for state and lifecycle management
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import interactionPlugin from "@fullcalendar/interaction";
+import interactionPlugin from "@fullcalendar/interaction"; // Date selection, event dragging, and resizing
 import type {
-  DateSelectArg,
+  // arguments passed to event handlers / callbacks
+  DateSelectArg, 
   EventClickArg,
   EventChangeArg,
 } from "@fullcalendar/core";
 import "./StudyCalendar.css";
 
+// Event's data structure
+// -----------------------------------------------------------------
 type CalendarEvent = {
   id: string;
   title: string;
@@ -19,19 +23,31 @@ type CalendarEvent = {
   allDay: boolean;
 };
 
+// Local storage key for saving events (JSON dictionnary : keys-values)
+// -----------------------------------------------------------------
 const STORAGE_KEY = "personal-workspace-events";
 
+// Helper fct : Convert Date object to suitable HTML string
+// -----------------------------------------------------------------
 const toLocalDateTime = (date: Date) => {
   const offset = date.getTimezoneOffset() * 60000;
   return new Date(date.getTime() - offset)
+    // UTC string : YYYY-MM-DDTHH:mm:...
     .toISOString()
     .slice(0, 16);
 };
 
+
+// React component : StudyCalendar
+// -----------------------------------------------------------------
 export default function StudyCalendar() {
+  // current array of events and function to update it
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+
+  // is the component loaded (to avoid saving to localStorage before loading)
   const [loaded, setLoaded] = useState(false);
 
+  // current event being updated (null if creating a new one)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [start, setStart] = useState("");
@@ -39,22 +55,25 @@ export default function StudyCalendar() {
   const [allDay, setAllDay] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
 
-  useEffect(() => {
+  // loading events from local storage once the component is mounted []
+  useEffect(() => { 
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) setEvents(JSON.parse(saved));
     } catch {
       console.error("Could not load saved calendar events.");
     }
-    setLoaded(true);
+    setLoaded(true); 
   }, []);
 
-  useEffect(() => {
+  // saving events to local storage after updates of events/loaded state
+  useEffect(() => { 
     if (loaded) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
     }
   }, [events, loaded]);
 
+  // Event handlers for FullCalendar
   const openNewEvent = (selection: DateSelectArg) => {
     setEditingId(null);
     setTitle("");
@@ -101,32 +120,32 @@ export default function StudyCalendar() {
       allDay,
     };
 
-    setEvents((previous) =>
+    setEvents((previous) => 
       editingId
-        ? previous.map((event) =>
+        ? previous.map((event) => // update existing event
             event.id === editingId ? updated : event
           )
-        : [...previous, updated]
+        : [...previous, updated] // add new event
     );
 
-    setShowEditor(false);
+    setShowEditor(false); // close editor modal
   };
 
   const deleteEvent = () => {
     if (!editingId) return;
 
-    setEvents((previous) =>
+    setEvents((previous) => 
       previous.filter((event) => event.id !== editingId)
     );
     setShowEditor(false);
   };
 
-  const moveEvent = (info: EventChangeArg) => {
+  const moveEvent = (info: EventChangeArg) => { 
     setEvents((previous) =>
       previous.map((event) =>
         event.id === info.event.id
           ? {
-              ...event,
+              ...event, // copy existing event data
               start: toLocalDateTime(info.event.start!),
               end: info.event.end
                 ? toLocalDateTime(info.event.end)
@@ -141,25 +160,29 @@ export default function StudyCalendar() {
   return (
     <div className="study-calendar">
       <FullCalendar
-        plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
+        plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]} //features
         initialView="timeGridWeek"
-        headerToolbar={{
+
+        //navigation buttons and title
+        headerToolbar={{ 
           left: "prev,next today",
           center: "title",
           right: "dayGridMonth,timeGridWeek,timeGridDay",
         }}
-        firstDay={1}
-        nowIndicator
-        selectable
-        editable
+        firstDay={1} // week starts on Monday
+        nowIndicator // show current time line
+        selectable // allow date selection
+        editable // allow event drag & drop and resizing
         height="auto"
         events={events}
         select={openNewEvent}
+        // event-driven callbacks : detects user interactions and then calls the handler function
         eventClick={openExistingEvent}
         eventChange={moveEvent}
         eventResize={moveEvent}
       />
 
+      // Renders only if showEditor is true (modal for creating/editing events)
       {showEditor && (
         <div className="modal-backdrop">
           <div className="event-modal" role="dialog" aria-modal="true">
