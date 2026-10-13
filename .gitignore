@@ -22,3 +22,10 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# Personal data
+/data/
+/uploads/
+.env
+.env.*
+!.env.example

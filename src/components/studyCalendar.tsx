@@ -23,10 +23,6 @@ type CalendarEvent = {
   allDay: boolean;
 };
 
-// Local storage key for saving events (JSON dictionnary : keys-values)
-// -----------------------------------------------------------------
-const STORAGE_KEY = "personal-workspace-events";
-
 // Helper fct : Convert Date object to suitable HTML string
 // -----------------------------------------------------------------
 const toLocalDateTime = (date: Date) => {
@@ -55,23 +51,67 @@ export default function StudyCalendar() {
   const [allDay, setAllDay] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
 
-  // loading events from local storage once the component is mounted []
-  useEffect(() => { 
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) setEvents(JSON.parse(saved));
-    } catch {
-      console.error("Could not load saved calendar events.");
+  // Load events from the server when the component mounts
+  useEffect(() => {
+    let active = true;
+
+    async function loadEvents() {
+      try {
+        const response = await fetch("/api/events", {
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          throw new Error("Could not load calendar events");
+        }
+
+        const savedEvents: CalendarEvent[] =
+          await response.json();
+
+        if (active) {
+          setEvents(savedEvents);
+          setLoaded(true);
+        }
+      } catch (error) {
+        console.error("Error loading events:", error);
+      } 
     }
-    setLoaded(true); 
+
+    loadEvents();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // saving events to local storage after updates of events/loaded state
-  useEffect(() => { 
-    if (loaded) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+
+
+  // Save events to the server whenever they change (after initial load)
+  useEffect(() => {
+    if (!loaded) return;
+
+    async function saveEvents() {
+      try {
+        const response = await fetch("/api/events", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(events),
+        });
+
+        if (!response.ok) {
+          throw new Error("Could not save calendar events");
+        }
+      } catch (error) {
+        console.error(error);
+        alert("Calendar changes could not be saved.");
+      }
     }
+
+    saveEvents();
   }, [events, loaded]);
+
 
   // Event handlers for FullCalendar
   const openNewEvent = (selection: DateSelectArg) => {

@@ -26,9 +26,6 @@ type Project = {
 // -----------------------------------------------------------------
 const STORAGE_KEY = "personal-workspace-projects";
 
-// Helper fct : Convert Date object to suitable HTML string
-const CALENDAR_STORAGE_KEY = "personal-workspace-events";
-
 function toLocalDateTime(date: Date): string {
   const offset = date.getTimezoneOffset() * 60000;
 
@@ -147,78 +144,92 @@ export default function Planner() {
     );
   }
     
-    // Function to schedule a task as a calendar event
-    function scheduleTask(project: Project, task: Task) {
-        const start = scheduleInputs[task.id];
-        const duration = Number(durationInputs[task.id] ?? "60");
+    // Function to schedule a task as a calendar event and save it to the server
+    async function scheduleTask(project: Project, task: Task) {
+    const start =
+        scheduleInputs[task.id] ??
+        task.scheduledStart;
 
-        if (
-            !start ||
-            !Number.isFinite(duration) ||
-            duration < 15 ||
-            !Number.isInteger(duration)
-        ) {
-            alert("Choose a start time and a valid duration.");
-            return;
+    const duration = Number(durationInputs[task.id] ?? "60");
+
+    if (
+        !start ||
+        !Number.isInteger(duration) ||
+        duration < 15
+    ) {
+        alert("Choose a start time and a valid duration.");
+        return;
+    }
+
+    const startDate = new Date(start);
+    if (Number.isNaN(startDate.getTime())) {
+        alert("Invalid start date.");
+        return;
+    }
+
+    const end = toLocalDateTime(
+        new Date(startDate.getTime() + duration * 60000)
+    );
+
+    const calendarEvent = {
+        id: `task-${task.id}`,
+        title: `${project.name}: ${task.title}`,
+        start,
+        end,
+        allDay: false,
+    };
+
+    try {
+        const response = await fetch("/api/events", {
+        cache: "no-store",
+        });
+
+        if (!response.ok) {
+        throw new Error("Could not load events");
         }
 
-        const startDate = new Date(start);
+        const existing = await response.json();
 
-        if (Number.isNaN(startDate.getTime())) {
-            alert("Invalid start date.");
-            return;
+        if (!Array.isArray(existing)) {
+        throw new Error("Invalid calendar response");
         }
 
-        const endDate = new Date(
-            startDate.getTime() + duration * 60000
+        const otherEvents = existing.filter(
+        (event) => event.id !== calendarEvent.id
         );
 
-        const calendarEvent = {
-            id: `task-${task.id}`,
-            title: `${project.name}: ${task.title}`,
-            start,
-            end: toLocalDateTime(endDate),
-            allDay: false,
-        };
+        const saveResponse = await fetch("/api/events", {
+        method: "PUT",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify([...otherEvents, calendarEvent]),
+        });
 
-        try {
-            const stored = localStorage.getItem(CALENDAR_STORAGE_KEY);
-
-            const existing: unknown = stored
-            ? JSON.parse(stored)
-            : [];
-
-            if (!Array.isArray(existing)) {
-            throw new Error("Invalid calendar data");
-            }
-
-            const otherEvents = existing.filter(
-            (event) => event?.id !== calendarEvent.id
-            );
-
-            localStorage.setItem(
-            CALENDAR_STORAGE_KEY,
-            JSON.stringify([...otherEvents, calendarEvent])
-            );
-
-            setProjects((previous) =>
-            previous.map((p) =>
-                p.id === project.id
-                ? {
-                    ...p,
-                    tasks: p.tasks.map((t) =>
-                        t.id === task.id
-                        ? { ...t, scheduledStart: start }
-                        : t
-                    ),
-                    }
-                : p
-            )
-            );
-        } catch {
-            alert("Could not save the calendar event.");
+        if (!saveResponse.ok) {
+        throw new Error("Could not save scheduled task");
         }
+
+        setProjects((previous) =>
+        previous.map((p) =>
+            p.id === project.id
+            ? {
+                ...p,
+                tasks: p.tasks.map((t) =>
+                    t.id === task.id
+                    ? { ...t, scheduledStart: start }
+                    : t
+                ),
+                }
+            : p
+        )
+        );
+    } catch (error) {
+        console.error(error);
+        alert("Could not schedule this task.");
     }
+    }
+
 
 
   return (
