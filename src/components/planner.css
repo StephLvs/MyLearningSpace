@@ -118,3 +118,44 @@
 .danger-text {
   color: #c0392b;
 }
+
+
+/* Task scheduling */
+
+.schedule-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.schedule-controls input[type="datetime-local"] {
+  width: 190px;
+}
+
+.schedule-controls input[type="number"] {
+  width: 80px;
+}
+
+.schedule-controls button {
+  font-size: 0.85rem !important;
+  padding: 8px 12px !important;
+}
+
+.task-list li {
+  flex-wrap: wrap;
+}
+
+.task-list li > label {
+  flex: 1 1 180px;
+}
+
+@media (max-width: 700px) {
+  .schedule-controls {
+    width: 100%;
+  }
+
+  .schedule-controls input[type="datetime-local"] {
+    flex: 1;
+  }
+}

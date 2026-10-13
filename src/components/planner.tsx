@@ -11,7 +11,9 @@ type Task = {
   id: string;
   title: string;
   completed: boolean;
+  scheduledStart?: string; //optional start date for the task
 };
+
 
 type Project = {
   id: string;
@@ -24,6 +26,18 @@ type Project = {
 // -----------------------------------------------------------------
 const STORAGE_KEY = "personal-workspace-projects";
 
+// Helper fct : Convert Date object to suitable HTML string
+const CALENDAR_STORAGE_KEY = "personal-workspace-events";
+
+function toLocalDateTime(date: Date): string {
+  const offset = date.getTimezoneOffset() * 60000;
+
+  return new Date(date.getTime() - offset)
+    .toISOString()
+    .slice(0, 16);
+}
+
+
 // React component : Planner
 // -----------------------------------------------------------------
 export default function Planner() {
@@ -32,6 +46,8 @@ export default function Planner() {
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Category>("Learning");
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({});
+  const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
+  const [durationInputs, setDurationInputs] = useState<Record<string, string>>({});
 
   // Load projects from browser storage
   useEffect(() => {
@@ -130,6 +146,80 @@ export default function Planner() {
       )
     );
   }
+    
+    // Function to schedule a task as a calendar event
+    function scheduleTask(project: Project, task: Task) {
+        const start = scheduleInputs[task.id];
+        const duration = Number(durationInputs[task.id] ?? "60");
+
+        if (
+            !start ||
+            !Number.isFinite(duration) ||
+            duration < 15 ||
+            !Number.isInteger(duration)
+        ) {
+            alert("Choose a start time and a valid duration.");
+            return;
+        }
+
+        const startDate = new Date(start);
+
+        if (Number.isNaN(startDate.getTime())) {
+            alert("Invalid start date.");
+            return;
+        }
+
+        const endDate = new Date(
+            startDate.getTime() + duration * 60000
+        );
+
+        const calendarEvent = {
+            id: `task-${task.id}`,
+            title: `${project.name}: ${task.title}`,
+            start,
+            end: toLocalDateTime(endDate),
+            allDay: false,
+        };
+
+        try {
+            const stored = localStorage.getItem(CALENDAR_STORAGE_KEY);
+
+            const existing: unknown = stored
+            ? JSON.parse(stored)
+            : [];
+
+            if (!Array.isArray(existing)) {
+            throw new Error("Invalid calendar data");
+            }
+
+            const otherEvents = existing.filter(
+            (event) => event?.id !== calendarEvent.id
+            );
+
+            localStorage.setItem(
+            CALENDAR_STORAGE_KEY,
+            JSON.stringify([...otherEvents, calendarEvent])
+            );
+
+            setProjects((previous) =>
+            previous.map((p) =>
+                p.id === project.id
+                ? {
+                    ...p,
+                    tasks: p.tasks.map((t) =>
+                        t.id === task.id
+                        ? { ...t, scheduledStart: start }
+                        : t
+                    ),
+                    }
+                : p
+            )
+            );
+        } catch {
+            alert("Could not save the calendar event.");
+        }
+    }
+
 
   return (
     <div className="planner">
@@ -211,6 +301,46 @@ export default function Planner() {
                             {task.title}
                           </span>
                         </label>
+
+                        <div className="schedule-controls">
+                            <input
+                                type="datetime-local"
+                                aria-label={`Schedule ${task.title}`}
+                                value={
+                                scheduleInputs[task.id] ??
+                                task.scheduledStart ??
+                                ""
+                                }
+                                onChange={(event) =>
+                                setScheduleInputs((previous) => ({
+                                    ...previous,
+                                    [task.id]: event.target.value,
+                                }))
+                            }
+                            />
+
+                            <input
+                                type="number"
+                                min="15"
+                                step="15"
+                                aria-label={`Duration for ${task.title} in minutes`}
+                                value={durationInputs[task.id] ?? "60"}
+                                onChange={(event) =>
+                                setDurationInputs((previous) => ({
+                                    ...previous,
+                                    [task.id]: event.target.value,
+                                }))
+                                }
+                            />
+
+                            <button
+                                type="button"
+                                onClick={() => scheduleTask(project, task)}
+                            >
+                                {task.scheduledStart ? "Reschedule" : "Schedule"}
+                            </button>
+                        </div>
+
 
                         <button
                           className="text-button"

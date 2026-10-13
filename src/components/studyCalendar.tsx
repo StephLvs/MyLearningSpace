@@ -157,6 +157,7 @@ export default function StudyCalendar() {
     );
   };
 
+  // JSX rendering of the component
   return (
     <div className="study-calendar">
       <FullCalendar
@@ -181,8 +182,8 @@ export default function StudyCalendar() {
         eventChange={moveEvent}
         eventResize={moveEvent}
       />
-
-      // Renders only if showEditor is true (modal for creating/editing events)
+      
+      {/* Renders only if showEditor is true (modal for creating/editing events) */}
       {showEditor && (
         <div className="modal-backdrop">
           <div className="event-modal" role="dialog" aria-modal="true">
@@ -245,3 +246,4 @@ export default function StudyCalendar() {
     </div>
   );
 }
+
