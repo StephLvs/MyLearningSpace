@@ -125,6 +125,10 @@ export default function StudyCalendar() {
   };
 
   const openExistingEvent = (info: EventClickArg) => {
+    if (info.event.id.startsWith("task-")) {
+      alert("Edit this scheduled session from the Planner.");
+      return;
+    }
     setEditingId(info.event.id);
     setTitle(info.event.title);
     setStart(toLocalDateTime(info.event.start!));

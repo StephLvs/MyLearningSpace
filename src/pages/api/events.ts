@@ -29,12 +29,13 @@ export const GET: APIRoute = () => {
     )
     .all() as EventRow[];
 
-  const events: CalendarEvent[] = rows.map((row) => ({
+  const events = rows.map((row) => ({
     id: row.id,
     title: row.title,
     start: row.start,
     end: row.end,
     allDay: Boolean(row.all_day),
+    editable: !row.id.startsWith("task-"),
   }));
 
   return Response.json(events, {
@@ -97,10 +98,19 @@ export const PUT: APIRoute = async ({ request }) => {
       (@id, @title, @start, @end, @all_day)
   `);
 
+  
   const saveAll = db.transaction((items: CalendarEvent[]) => {
-    db.prepare("DELETE FROM calendar_events").run();
+    // Only remove independent calendar events.
+    // Keep events created by Planner tasks.
+    db.prepare(`
+      DELETE FROM calendar_events
+      WHERE id NOT LIKE 'task-%'
+    `).run();
 
     for (const event of items) {
+      // Task sessions are controlled by the Planner API.
+      if (event.id.startsWith("task-")) continue;
+
       insert.run({
         id: event.id,
         title: event.title,

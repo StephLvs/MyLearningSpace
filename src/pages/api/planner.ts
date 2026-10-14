@@ -1,0 +1,231 @@
+
+import type { APIRoute } from "astro";
+import db from "../../lib/db";
+
+export const prerender = false;
+
+type ProjectRow = {
+  id: string;
+  name: string;
+  category: "Learning" | "Art";
+};
+
+type TaskRow = {
+  id: string;
+  project_id: string;
+  title: string;
+  completed: number;
+  scheduled_start: string | null;
+};
+
+const badRequest = (message: string, status = 400) =>
+  Response.json({ error: message }, { status });
+
+const textValue = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  value.trim().length <= 200;
+
+const validId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 200;
+
+// Get all projects and their tasks
+export const GET: APIRoute = () => {
+  const projects = db.prepare(
+    "SELECT id, name, category FROM projects ORDER BY rowid"
+  ).all() as ProjectRow[];
+
+  const tasks = db.prepare(
+    `SELECT id, project_id, title, completed, scheduled_start
+     FROM tasks ORDER BY rowid`
+  ).all() as TaskRow[];
+
+  return Response.json(
+    projects.map((project) => ({
+      ...project,
+      tasks: tasks
+        .filter((task) => task.project_id === project.id)
+        .map((task) => ({
+          id: task.id,
+          title: task.title,
+          completed: Boolean(task.completed),
+          scheduledStart: task.scheduled_start,
+        })),
+    })),
+    { headers: { "Cache-Control": "no-store" } }
+  );
+};
+
+// Perform an individual Planner operation
+export const POST: APIRoute = async ({ request }) => {
+  let body: Record<string, unknown>;
+
+  try {
+    const input: unknown = await request.json();
+
+    if (!input || typeof input !== "object" ||
+        Array.isArray(input)) {
+      return badRequest("Invalid request");
+    }
+
+    body = input as Record<string, unknown>;
+  } catch {
+    return badRequest("Invalid JSON");
+  }
+
+  try {
+    switch (body.action) {
+      case "addProject": {
+        if (!validId(body.id) || !textValue(body.name))
+          return badRequest("Invalid project");
+
+        if (body.category !== "Learning" &&
+            body.category !== "Art")
+          return badRequest("Invalid category");
+
+        db.prepare(
+          `INSERT INTO projects (id, name, category)
+           VALUES (?, ?, ?)`
+        ).run(body.id, body.name.trim(), body.category);
+        break;
+      }
+
+      case "deleteProject": {
+        if (!validId(body.projectId))
+          return badRequest("Invalid project ID");
+
+        db.transaction(() => {
+          db.prepare(`
+            DELETE FROM calendar_events
+            WHERE id IN (
+              SELECT 'task-' || id FROM tasks
+              WHERE project_id = ?
+            )
+          `).run(body.projectId);
+
+          db.prepare(
+            "DELETE FROM projects WHERE id = ?"
+          ).run(body.projectId);
+        })();
+        break;
+      }
+
+      case "addTask": {
+        if (!validId(body.id) ||
+            !validId(body.projectId) ||
+            !textValue(body.title))
+          return badRequest("Invalid task");
+
+        db.prepare(`
+          INSERT INTO tasks (id, project_id, title)
+          VALUES (?, ?, ?)
+        `).run(body.id, body.projectId, body.title.trim());
+        break;
+      }
+
+      case "toggleTask": {
+        if (!validId(body.taskId))
+          return badRequest("Invalid task ID");
+
+        db.prepare(`
+          UPDATE tasks
+          SET completed = CASE completed WHEN 0 THEN 1 ELSE 0 END
+          WHERE id = ?
+        `).run(body.taskId);
+        break;
+      }
+
+      case "deleteTask": {
+        if (!validId(body.taskId))
+          return badRequest("Invalid task ID");
+
+        db.transaction(() => {
+          db.prepare(
+            "DELETE FROM calendar_events WHERE id = ?"
+          ).run(`task-${body.taskId}`);
+
+          db.prepare(
+            "DELETE FROM tasks WHERE id = ?"
+          ).run(body.taskId);
+        })();
+        break;
+      }
+
+      case "scheduleTask": {
+        if (!validId(body.taskId) ||
+            typeof body.start !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(body.start) ||
+            !Number.isInteger(body.duration) ||
+            (body.duration as number) < 15 ||
+            (body.duration as number) > 1440)
+          return badRequest("Invalid schedule");
+
+        const start = body.start;
+        const duration = body.duration as number;
+        const startDate = new Date(start);
+
+        if (Number.isNaN(startDate.getTime()))
+          return badRequest("Invalid start date");
+
+        const endDate = new Date(
+          startDate.getTime() + duration * 60000
+        );
+
+        const offset = endDate.getTimezoneOffset() * 60000;
+        const end = new Date(endDate.getTime() - offset)
+          .toISOString()
+          .slice(0, 16);
+
+        const task = db.prepare(`
+          SELECT t.id, t.title, p.name AS project_name
+          FROM tasks t
+          JOIN projects p ON t.project_id = p.id
+          WHERE t.id = ?
+        `).get(body.taskId) as
+          | { id: string; title: string; project_name: string }
+          | undefined;
+
+        if (!task)
+          return badRequest("Task not found", 404);
+
+        db.transaction(() => {
+          db.prepare(`
+            INSERT INTO calendar_events
+              (id, title, start, end, all_day)
+            VALUES (?, ?, ?, ?, 0)
+            ON CONFLICT(id) DO UPDATE SET
+              title = excluded.title,
+              start = excluded.start,
+              end = excluded.end,
+              all_day = 0
+          `).run(
+            `task-${task.id}`,
+            `${task.project_name}: ${task.title}`,
+            start,
+            end
+          );
+
+          db.prepare(`
+            UPDATE tasks
+            SET scheduled_start = ?
+            WHERE id = ?
+          `).run(start, task.id);
+        })();
+        break;
+      }
+
+      default:
+        return badRequest("Unknown action");
+    }
+
+    return Response.json({ success: true });
+  } catch (error) {
+    console.error("Planner API error:", error);
+    return Response.json(
+      { error: "Database operation failed" },
+      { status: 500 }
+    );
+  }
+};

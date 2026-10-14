@@ -1,4 +1,3 @@
-
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -7,23 +6,43 @@ const dataDirectory = join(process.cwd(), "data");
 
 mkdirSync(dataDirectory, { recursive: true });
 
-const databasePath = join(dataDirectory, "workspace.db");
-
-// creates or opens the SQLite database file
-const db = new Database(databasePath);
+const db = new Database(
+  join(dataDirectory, "workspace.db")
+);
 
 db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
 
-// Create the calendar_events table if it doesn't exist
-// Does not delete existing records
+// Create tables if they don't exist
 db.exec(`
-  CREATE TABLE IF NOT EXISTS calendar_events ( 
+  CREATE TABLE IF NOT EXISTS calendar_events (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     start TEXT NOT NULL,
     end TEXT NOT NULL,
     all_day INTEGER NOT NULL DEFAULT 0
   );
+
+  CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category TEXT NOT NULL
+      CHECK (category IN ('Learning', 'Art'))
+  );
+
+  CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0,
+    scheduled_start TEXT,
+    FOREIGN KEY (project_id) 
+      REFERENCES projects(id)
+      ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_tasks_project
+    ON tasks(project_id);
 `);
 
 export default db;
