@@ -7,10 +7,12 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction"; // Date selection, event dragging, and resizing
 import type {
   // arguments passed to event handlers / callbacks
-  DateSelectArg, 
+  DateSelectArg,
   EventClickArg,
-  EventChangeArg,
+  EventDropArg,
+  EventApi,
 } from "@fullcalendar/core";
+import DateTimePicker from "./DateTimePicker";
 import "./studyCalendar.css";
 
 // Event's data structure
@@ -21,6 +23,11 @@ type CalendarEvent = {
   start: string;
   end: string;
   allDay: boolean;
+  extendedProps?: {
+    taskId: string | null;
+    taskTitle: string | null;
+    projectName: string | null;
+  };
 };
 
 // Helper fct : Convert Date object to suitable HTML string
@@ -40,8 +47,10 @@ export default function StudyCalendar() {
   // current array of events and function to update it
   const [events, setEvents] = useState<CalendarEvent[]>([]);
 
-  // is the component loaded (to avoid saving to localStorage before loading)
+  // is the component loaded (events must load before editing)
   const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
 
   // current event being updated (null if creating a new one)
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -50,6 +59,7 @@ export default function StudyCalendar() {
   const [end, setEnd] = useState("");
   const [allDay, setAllDay] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
+  const [isPlannerTask, setIsPlannerTask] = useState(false);
 
   // Load events from the server when the component mounts
   useEffect(() => {
@@ -57,106 +67,98 @@ export default function StudyCalendar() {
 
     async function loadEvents() {
       try {
-        const response = await fetch("/api/events", {
-          cache: "no-store",
-        });
+        const response = await fetch("/api/events", { cache: "no-store" });
+        if (!response.ok) throw new Error("Could not load calendar events");
 
-        if (!response.ok) {
-          throw new Error("Could not load calendar events");
-        }
-
-        const savedEvents: CalendarEvent[] =
-          await response.json();
-
+        const savedEvents: CalendarEvent[] = await response.json();
         if (active) {
           setEvents(savedEvents);
           setLoaded(true);
         }
       } catch (error) {
         console.error("Error loading events:", error);
-      } 
-    }
-
-    loadEvents();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-
-
-  // Save events to the server whenever they change (after initial load)
-  useEffect(() => {
-    if (!loaded) return;
-
-    async function saveEvents() {
-      try {
-        const response = await fetch("/api/events", {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(events),
-        });
-
-        if (!response.ok) {
-          throw new Error("Could not save calendar events");
-        }
-      } catch (error) {
-        console.error(error);
-        alert("Calendar changes could not be saved.");
+        if (active) setError("Could not load calendar events.");
       }
     }
 
-    saveEvents();
-  }, [events, loaded]);
+    void loadEvents();
+    return () => { active = false; };
+  }, []);
+
+  // Reload calendar events after an API modification
+  const refreshEvents = async () => {
+    const response = await fetch("/api/events", { cache: "no-store" });
+    if (!response.ok) throw new Error("Could not refresh calendar events");
+    const savedEvents: CalendarEvent[] = await response.json();
+    setEvents(savedEvents);
+  };
+
+  // Save individual changes through the server API, rather than replacing every event
+  const requestEvent = async (
+    method: "POST" | "PATCH" | "DELETE",
+    payload: Record<string, unknown>
+  ) => {
+    const response = await fetch("/api/events", {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const details: { error?: string } = await response.json().catch(() => ({}));
+      throw new Error(details.error ?? "Calendar operation failed");
+    }
+  };
 
 
   // Event handlers for FullCalendar
   const openNewEvent = (selection: DateSelectArg) => {
+    if (!loaded || busy) return;
     setEditingId(null);
+    setIsPlannerTask(false);
     setTitle("");
     setStart(toLocalDateTime(selection.start));
     setEnd(toLocalDateTime(selection.end));
     setAllDay(selection.allDay);
+    setError("");
     setShowEditor(true);
     selection.view.calendar.unselect();
   };
 
   const openExistingEvent = (info: EventClickArg) => {
-    if (info.event.id.startsWith("task-")) {
-      alert("Edit this scheduled session from the Planner.");
-      return;
-    }
-    setEditingId(info.event.id);
-    setTitle(info.event.title);
-    setStart(toLocalDateTime(info.event.start!));
-    setEnd(
-      toLocalDateTime(
-        info.event.end ??
-        new Date(
-          info.event.start!.getTime() +
-          (info.event.allDay ? 86400000 : 3600000)
-        )
-      )
-      );
-    setAllDay(info.event.allDay);
+    if (!loaded || busy) return;
+    const event = info.event;
+    const linked = Boolean(event.extendedProps.taskId);
+    if (!event.start) return;
+
+    setEditingId(event.id);
+    setIsPlannerTask(linked);
+    // For linked sessions, edit the task title without the project prefix
+    setTitle(linked ? event.extendedProps.taskTitle ?? event.title : event.title);
+    setStart(toLocalDateTime(event.start));
+    setEnd(toLocalDateTime(event.end ?? new Date(
+      event.start.getTime() + (event.allDay ? 86400000 : 3600000)
+    )));
+    setAllDay(event.allDay);
+    setError("");
     setShowEditor(true);
   };
 
-  const saveEvent = () => {
+  const saveEvent = async () => {
+    if (busy || !loaded) return;
     if (!title.trim() || !start || !end) {
-      alert("Please complete the title and dates.");
+      setError("Please complete the title and dates.");
       return;
     }
-
     if (new Date(end) <= new Date(start)) {
-      alert("End must be after start.");
+      setError("End must be after start.");
+      return;
+    }
+    if (isPlannerTask && allDay) {
+      setError("Planner sessions cannot be all-day events.");
       return;
     }
 
-    const updated: CalendarEvent = {
+    const updated = {
       id: editingId ?? crypto.randomUUID(),
       title: title.trim(),
       start,
@@ -164,74 +166,142 @@ export default function StudyCalendar() {
       allDay,
     };
 
-    setEvents((previous) => 
-      editingId
-        ? previous.map((event) => // update existing event
-            event.id === editingId ? updated : event
-          )
-        : [...previous, updated] // add new event
-    );
-
-    setShowEditor(false); // close editor modal
+    setBusy(true);
+    setError("");
+    try {
+      await requestEvent(editingId ? "PATCH" : "POST", updated);
+      await refreshEvents();
+      setShowEditor(false); // close editor modal
+    } catch (error) {
+      console.error(error);
+      setError(error instanceof Error ? error.message : "Could not save event.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const deleteEvent = () => {
-    if (!editingId) return;
-
-    setEvents((previous) => 
-      previous.filter((event) => event.id !== editingId)
+  const deleteEvent = async () => {
+    if (!editingId || busy) return;
+    const confirmed = window.confirm(
+      isPlannerTask
+        ? "Unschedule this task? The task will remain in Planner."
+        : "Delete this event?"
     );
-    setShowEditor(false);
+    if (!confirmed) return;
+
+    setBusy(true);
+    setError("");
+    try {
+      await requestEvent("DELETE", { id: editingId });
+      await refreshEvents();
+      setShowEditor(false);
+    } catch (error) {
+      console.error(error);
+      setError(error instanceof Error ? error.message : "Could not delete event.");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const moveEvent = (info: EventChangeArg) => { 
-    setEvents((previous) =>
-      previous.map((event) =>
-        event.id === info.event.id
-          ? {
-              ...event, // copy existing event data
-              start: toLocalDateTime(info.event.start!),
-              end: info.event.end
-                ? toLocalDateTime(info.event.end)
-                : toLocalDateTime(info.event.start!),
-              allDay: info.event.allDay,
-            }
-          : event
-      )
+  // Save event movement/resizing; revert its position if the request fails
+  const updateMovedEvent = async (event: EventApi, revert: () => void) => {
+    if (busy || !loaded || !event.start) {
+      revert();
+      return;
+    }
+    const linked = Boolean(event.extendedProps.taskId);
+    if (linked && event.allDay) {
+      revert();
+      setError("Planner sessions cannot be all-day events.");
+      return;
+    }
+
+    const endDate = event.end ?? new Date(
+      event.start.getTime() + (event.allDay ? 86400000 : 3600000)
     );
+    const updated = {
+      id: event.id,
+      title: linked ? event.extendedProps.taskTitle ?? event.title : event.title,
+      start: toLocalDateTime(event.start),
+      end: toLocalDateTime(endDate),
+      allDay: event.allDay,
+    };
+
+    setBusy(true);
+    setError("");
+    try {
+      await requestEvent("PATCH", updated);
+      await refreshEvents();
+    } catch (error) {
+      console.error(error);
+      revert();
+      setError(error instanceof Error ? error.message : "Could not move event.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveEvent = (info: EventDropArg) => {
+    void updateMovedEvent(info.event, info.revert);
+  };
+
+  // Infer resize argument type from the installed FullCalendar version
+  const resizeEvent: NonNullable<
+    React.ComponentProps<typeof FullCalendar>["eventResize"]
+  > = (info) => {
+    void updateMovedEvent(info.event, info.revert);
   };
 
   // JSX rendering of the component
   return (
     <div className="study-calendar">
+      {error && <p role="alert" style={{ color: "#c0392b" }}>{error}</p>}
+      {!loaded && <p>Loading calendar...</p>}
+
       <FullCalendar
         plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]} //features
         initialView="timeGridWeek"
 
+        locale="en-gb"
+        slotDuration="00:30:00"
+        snapDuration="00:05:00"
+        slotLabelFormat={{
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }}
+        eventTimeFormat={{
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }}
+
         //navigation buttons and title
-        headerToolbar={{ 
+        headerToolbar={{
           left: "prev,next today",
           center: "title",
           right: "dayGridMonth,timeGridWeek,timeGridDay",
         }}
         firstDay={1} // week starts on Monday
         nowIndicator // show current time line
-        selectable // allow date selection
-        editable // allow event drag & drop and resizing
+        selectable={loaded && !busy} // allow date selection
+        editable={loaded && !busy} // allow event drag & drop and resizing
         height="auto"
         events={events}
         select={openNewEvent}
         // event-driven callbacks : detects user interactions and then calls the handler function
         eventClick={openExistingEvent}
-        eventChange={moveEvent}
-        eventResize={moveEvent}
+        eventDrop={moveEvent}
+        eventResize={resizeEvent}
       />
-      
+
       {/* Renders only if showEditor is true (modal for creating/editing events) */}
       {showEditor && (
         <div className="modal-backdrop">
-          <div className="event-modal" role="dialog" aria-modal="true">
+          <div className="event-modal" role="dialog" aria-modal="true" aria-label="Event editor">
             <h2>{editingId ? "Edit event" : "New event"}</h2>
+
+            {isPlannerTask && <p>Linked to a Planner task</p>}
 
             <label>
               Title
@@ -239,49 +309,54 @@ export default function StudyCalendar() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Event title"
+                disabled={busy}
               />
             </label>
 
+            
             <label>
               Start
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={start}
-                onChange={(e) => setStart(e.target.value)}
+                onChange={setStart}
+                disabled={busy}
+                ariaLabel="Event start date and time"
               />
             </label>
-
+            
             <label>
               End
-              <input
-                type="datetime-local"
+              <DateTimePicker
                 value={end}
-                onChange={(e) => setEnd(e.target.value)}
+                onChange={setEnd}
+                disabled={busy}
+                ariaLabel="Event end date and time"
               />
-            </label>
+            </label> 
 
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={allDay}
-                onChange={(e) => setAllDay(e.target.checked)}
-              />
-              All-day event
-            </label>
+            {!isPlannerTask && (
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={allDay}
+                  onChange={(e) => setAllDay(e.target.checked)}
+                  disabled={busy}
+                />
+                All-day event
+              </label>
+            )}
 
             <div className="modal-actions">
               {editingId && (
-                <button className="danger" onClick={deleteEvent}>
-                  Delete
+                <button className="danger" onClick={() => void deleteEvent()} disabled={busy}>
+                  {isPlannerTask ? "Unschedule" : "Delete"}
                 </button>
               )}
-
-              <button onClick={() => setShowEditor(false)}>
+              <button onClick={() => setShowEditor(false)} disabled={busy}>
                 Cancel
               </button>
-
-              <button className="primary" onClick={saveEvent}>
-                Save
+              <button className="primary" onClick={() => void saveEvent()} disabled={busy}>
+                {busy ? "Saving..." : "Save"}
               </button>
             </div>
           </div>
@@ -290,4 +365,3 @@ export default function StudyCalendar() {
     </div>
   );
 }
-

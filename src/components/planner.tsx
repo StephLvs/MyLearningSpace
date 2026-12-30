@@ -2,6 +2,7 @@
 // -----------------------------------------------------------------
 import { useEffect, useState } from "react";
 import "./planner.css";
+import DateTimePicker from "./DateTimePicker";
 
 // Data structures for projects and tasks
 // -----------------------------------------------------------------
@@ -299,7 +300,7 @@ export default function Planner() {
                     {/* Display the tasks belonging to this project */}
                     {/* ----------------------------------------------- */}
                     <ul className="task-list">
-                      {project.tasks.map((task) => (
+                      {project.tasks.map((task) => 
                         <li key={task.id}>
                           {/* Task completion checkbox */}
                           {/* ----------------------------------------- */}
@@ -324,20 +325,20 @@ export default function Planner() {
                           {/* Schedule the task in the Calendar */}
                           {/* ----------------------------------------- */}
                           <div className="schedule-controls">
-                            <input
-                              type="datetime-local"
-                              aria-label={`Schedule ${task.title}`}
+                            <DateTimePicker
+                              ariaLabel={`Schedule ${task.title}`}
                               value={
                                 scheduleInputs[task.id] ??
                                 task.scheduledStart ??
                                 ""
                               }
-                              onChange={(event) =>
+                              onChange={(value) =>
                                 setScheduleInputs((previous) => ({
                                   ...previous,
-                                  [task.id]: event.target.value,
+                                  [task.id]: value,
                                 }))
                               }
+                              disabled={busy}
                             />
                             <input
                               type="number"
@@ -379,7 +380,7 @@ export default function Planner() {
                             ×
                           </button>
                         </li>
-                      ))}
+                      )}
                     </ul>
 
                     {/* Form to add a task to the current project */}

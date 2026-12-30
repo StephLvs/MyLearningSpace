@@ -159,3 +159,8 @@
     flex: 1;
   }
 }
+
+/* Date and time picker */
+.schedule-controls .flatpickr-input {
+  width: 190px;
+}
