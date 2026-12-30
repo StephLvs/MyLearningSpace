@@ -1,16 +1,31 @@
 
+/* MyLearningSpace — Translucent Retro Theme */
+/* ------------------------------------------------------- */
+
 :root {
-  font-family: Inter, Arial, sans-serif;
+  font-family: "Segoe UI", Arial, sans-serif;
 
-  --background: #ffffff;
-  --sidebar: #f7f8fa;
-  --text: #252a32;
-  --muted: #687381;
-  --accent: #356ba5;
-  --border: #e2e6eb;
+  --background: #ffe4ef;
+  --sidebar: rgba(255, 219, 236, 0.62);
+  --surface: rgba(255, 255, 255, 0.58);
+  --surface-hover: rgba(255, 195, 220, 0.65);
 
-  --sidebar-width: 220px;
+  --text: #403747;
+  --muted: #8e6980;
+
+  --accent: #ff75b5;
+  --accent-hover: #ff9ac9;
+  --green: #48b990;
+  --mint: #b9f5d0;
+
+  --border: rgba(221, 110, 161, 0.35);
+  --sidebar-width: 230px;
+
+  color-scheme: light;
 }
+
+/* Global layout */
+/* ------------------------------------------------------- */
 
 * {
   box-sizing: border-box;
@@ -18,9 +33,43 @@
 
 body {
   margin: 0;
-  background: var(--background);
+  min-height: 100vh;
   color: var(--text);
+
+  background:
+    radial-gradient(
+      circle at 90% 15%,
+      rgba(157, 241, 191, 0.65),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 10% 85%,
+      rgba(255, 141, 197, 0.55),
+      transparent 45%
+    ),
+    linear-gradient(
+      135deg,
+      #fff0f7,
+      #ffd3e8 55%,
+      #d5f8e3
+    );
+
+  background-attachment: fixed;
 }
+
+.app {
+  display: flex;
+  min-height: 100vh;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  padding: 38px 48px;
+}
+
+/* Typography */
+/* ------------------------------------------------------- */
 
 h1, h2, h3 {
   color: var(--text);
@@ -29,6 +78,8 @@ h1, h2, h3 {
 
 h1 {
   font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 h2 {
@@ -40,22 +91,35 @@ a {
   text-decoration: none;
 }
 
-.app {
-  display: flex;
-  min-height: 100vh;
+.page-description {
+  color: var(--muted);
 }
+
+/* Translucent sidebar */
+/* ------------------------------------------------------- */
 
 .sidebar {
   width: var(--sidebar-width);
-  background: var(--sidebar);
-  border-right: 1px solid var(--border);
-  padding: 24px 16px;
   flex-shrink: 0;
+  padding: 28px 16px;
+
+  background: var(--sidebar);
+  border-right: 1px solid rgba(255, 255, 255, 0.75);
+
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+
+  box-shadow:
+    inset -1px 0 rgba(255, 255, 255, 0.55),
+    4px 0 25px rgba(212, 90, 151, 0.07);
 }
 
 .sidebar h2 {
   font-size: 1rem;
-  margin: 0 0 32px;
+  margin: 0 0 36px;
+  color: #b73e7d;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 .sidebar nav {
@@ -65,30 +129,119 @@ a {
 }
 
 .sidebar a {
-  padding: 10px 12px;
-  border-radius: 7px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
   font-size: 0.95rem;
+  transition: background 0.2s ease;
 }
 
 .sidebar a:hover {
-  background: #e9edf3;
+  background: rgba(255, 255, 255, 0.60);
+  border-color: rgba(255, 255, 255, 0.85);
 }
 
 .sidebar a.active {
-  color: var(--accent);
-  background: #e5edf7;
+  background: rgba(255, 139, 193, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: #a62f6c;
   font-weight: 600;
+  box-shadow: inset 0 1px 1px #ffffff90;
 }
 
-.content {
-  flex: 1;
-  min-width: 0;
-  padding: 36px 48px;
+/* Forms and accessibility */
+/* ------------------------------------------------------- */
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
-.page-description {
-  color: var(--muted);
+input,
+select,
+textarea {
+  accent-color: var(--green);
 }
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid #269c72;
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--mint);
+  color: var(--text);
+}
+
+/* Calendar */
+/* ------------------------------------------------------- */
+
+.study-calendar {
+  width: 100%;
+  margin-top: 24px;
+  font-size: 0.9rem;
+}
+
+.study-calendar .fc {
+  --fc-border-color: rgba(218, 129, 173, 0.35);
+  --fc-page-bg-color: rgba(255, 255, 255, 0.40);
+  --fc-neutral-bg-color: rgba(255, 255, 255, 0.50);
+  --fc-today-bg-color: rgba(185, 245, 208, 0.35);
+
+  --fc-button-bg-color: #ff75b5;
+  --fc-button-border-color: #ff75b5;
+  --fc-button-hover-bg-color: #ff9ac9;
+  --fc-button-hover-border-color: #ff9ac9;
+  --fc-button-active-bg-color: #48b990;
+  --fc-button-active-border-color: #48b990;
+
+  --fc-event-bg-color: #f3a5cc;
+  --fc-event-border-color: #d971a6;
+  --fc-event-text-color: #57364a;
+  --fc-now-indicator-color: #ee5d9f;
+
+  color: var(--text);
+}
+
+.study-calendar .fc-toolbar-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.study-calendar .fc-col-header-cell {
+  padding: 10px 0;
+  background: rgba(255, 211, 232, 0.40);
+}
+
+.study-calendar .fc-timegrid-slot {
+  height: 36px;
+}
+
+.study-calendar .fc-button-primary {
+  color: #473344;
+}
+
+.study-calendar .fc-button-primary:not(:disabled).fc-button-active {
+  color: #173c2e;
+}
+
+.study-calendar .fc-event {
+  border-radius: 6px;
+}
+
+/* Responsive layout */
+/* ------------------------------------------------------- */
 
 @media (max-width: 700px) {
   .app {
@@ -108,35 +261,3 @@ a {
     padding: 24px 18px;
   }
 }
-/* Calendar */
-
-.study-calendar {
-  width: 100%;
-  margin-top: 24px;
-  font-size: 0.9rem;
-}
-
-.study-calendar .fc {
-  --fc-border-color: var(--border);
-  --fc-today-bg-color: #f0f5fc;
-  --fc-button-bg-color: var(--accent);
-  --fc-button-border-color: var(--accent);
-  --fc-button-hover-bg-color: #285784;
-  --fc-button-active-bg-color: #20496f;
-}
-
-.study-calendar .fc-toolbar-title {
-  font-size: 1.3rem;
-  font-weight: 600;
-}
-
-.study-calendar .fc-col-header-cell {
-  padding: 10px 0;
-}
-
-.study-calendar .fc-timegrid-slot {
-  height: 36px;
-}
-
-
-

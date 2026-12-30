@@ -1,166 +1,43 @@
 
-.planner {
-  max-width: 900px;
-  margin-top: 28px;
+/* Translucent Planner Theme */
+/* ------------------------------------------------------- */
+
+.project-card {
+  background: var(--surface);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  border-radius: 16px;
+
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 24px rgba(199, 98, 146, 0.10);
 }
 
-.project-form,
-.task-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.project-form {
-  margin-bottom: 40px;
+.project-card:hover {
+  border-color: var(--accent);
 }
 
 .planner input,
 .planner select {
-  font: inherit;
-  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.75);
   border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--background);
   color: var(--text);
-  min-width: 0;
-}
-
-.project-form input,
-.task-form input {
-  flex: 1;
 }
 
 .planner button:not(.text-button) {
-  font: inherit;
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: white;
-  padding: 10px 16px;
-  border-radius: 7px;
-  cursor: pointer;
+  background: var(--mint);
+  border-color: #83dcb0;
+  color: #286649;
+  font-weight: 600;
 }
 
-.project-section {
-  margin-bottom: 40px;
+.planner button:not(.text-button):hover {
+  background: #99edbf;
 }
 
-.project-section h2 {
-  font-size: 1.2rem;
-  margin-bottom: 20px;
-}
-
-.project-card {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 22px;
-  margin-bottom: 16px;
-}
-
-.project-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
-  margin-bottom: 20px;
-}
-
-.project-header h3 {
-  margin: 0 0 6px;
-  font-size: 1.05rem;
-}
-
-.project-header small,
-.empty-message {
-  color: var(--muted);
-}
-
-.task-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 20px;
-}
-
-.task-list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.task-list label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-
-.task-list input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-}
-
-.completed {
-  text-decoration: line-through;
-  color: var(--muted);
-}
-
-.text-button {
-  border: 0;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  font: inherit;
-}
-
-.danger-text {
-  color: #c0392b;
-}
-
-
-/* Task scheduling */
-
-.schedule-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.schedule-controls input[type="datetime-local"] {
-  width: 190px;
-}
-
-.schedule-controls input[type="number"] {
-  width: 80px;
-}
-
-.schedule-controls button {
-  font-size: 0.85rem !important;
-  padding: 8px 12px !important;
-}
-
-.task-list li {
-  flex-wrap: wrap;
-}
-
-.task-list li > label {
-  flex: 1 1 180px;
-}
-
-@media (max-width: 700px) {
-  .schedule-controls {
-    width: 100%;
-  }
-
-  .schedule-controls input[type="datetime-local"] {
-    flex: 1;
-  }
-}
-
-/* Date and time picker */
-.schedule-controls .flatpickr-input {
-  width: 190px;
+.planner input:focus,
+.planner select:focus {
+  outline: 2px solid var(--green);
 }
