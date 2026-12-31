@@ -1,4 +1,4 @@
-
+import type { Instance } from "flatpickr/dist/types/instance";
 import { useEffect, useRef } from "react";
 import flatpickr from "flatpickr";
 import "flatpickr/dist/flatpickr.min.css";
@@ -30,7 +30,7 @@ export default function DateTimePicker({
 }: Props) {
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const pickerRef = useRef<ReturnType<typeof flatpickr> | null>(null);
+  const pickerRef = useRef<Instance | null>(null);
   const onChangeRef = useRef(onChange);
 
   onChangeRef.current = onChange;
@@ -42,13 +42,10 @@ export default function DateTimePicker({
       enableTime: true,
       time_24hr: true,
       minuteIncrement: 5,
-      dateFormat: "Y-m-d H:i",
-      altInput: true,
-      altFormat: "d/m/Y H:i",
+      dateFormat: "d/m/Y H:i",
+      altInput: false,
       disableMobile: true,
-      defaultDate: value
-        ? value.replace("T", " ")
-        : undefined,
+      defaultDate: value ? new Date(value) : undefined,
       onChange: (dates) => {
         if (dates[0]) {
           onChangeRef.current(toLocalDateTime(dates[0]));

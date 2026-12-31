@@ -21,6 +21,30 @@ type Project = {
   tasks: Task[];
 };
 
+// Calculate the end date based on the start date and duration
+// -----------------------------------------------------------------
+function calculateEndDate(start: string, duration: number): string {
+  if (!start || !Number.isFinite(duration) || duration <= 0) return "";
+
+  const startDate = new Date(start);
+
+  if (Number.isNaN(startDate.getTime())) return "";
+
+  const endDate = new Date(
+    startDate.getTime() + duration * 60000
+  );
+
+  return (
+    endDate.toLocaleDateString("en-GB") +
+    " " +
+    endDate.toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+  );
+}
+
 // React component : Planner
 // -----------------------------------------------------------------
 export default function Planner() {
@@ -341,6 +365,18 @@ export default function Planner() {
                               disabled={busy}
                             />
                             <input
+                              type="text"
+                              aria-label={`End date for ${task.title}`}
+                              placeholder="End date"
+                              value={calculateEndDate(
+                                scheduleInputs[task.id] ??
+                                task.scheduledStart ??
+                                "",
+                                Number(durationInputs[task.id] ?? "60")
+                              )}
+                              readOnly
+/>
+                            <input
                               type="number"
                               min="15"
                               max="1440"
@@ -359,6 +395,7 @@ export default function Planner() {
 
                             <button
                               type="button"
+                              className={task.scheduledStart ? "reschedule-button" : "schedule-button"}
                               disabled={busy}
                               onClick={() => void scheduleTask(task)}
                             >

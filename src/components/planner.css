@@ -19,12 +19,17 @@
   border-color: var(--accent);
 }
 
+/* Dates and times input fields */
 .planner input,
 .planner select {
   background: rgba(255, 255, 255, 0.75);
   border: 1px solid var(--border);
   color: var(--text);
+  padding-left: 10px;
+  margin-right: 10px;
 }
+
+/* (Re)Schedule and add task buttons */
 
 .planner button:not(.text-button) {
   background: var(--mint);
@@ -40,4 +45,32 @@
 .planner input:focus,
 .planner select:focus {
   outline: 2px solid var(--green);
+}
+
+/* Schedule and reschedule buttons */
+
+.planner button.schedule-button {
+  background: #ff75b5;
+  border-color: #ff75b5;
+  color: #70304f;
+  font-weight: 600;
+}
+
+.planner button.reschedule-button {
+  background: #b9efd5;
+  border-color: #b9efd5;
+  color: #386e55;
+}
+
+.planner button.schedule-button:hover {
+  background: #ff519f;
+}
+
+.planner button.reschedule-button:hover {
+  background: #a4e5c7;
+}
+
+.project-card {
+  padding-left: 20px;
+  margin-bottom: 15px;
 }
