@@ -6,7 +6,14 @@ export const prerender = false;
 const fail = (message: string, status = 400) =>
   Response.json({ error: message }, { status });
 
-const validCategory = (value: unknown) => value === "Learning" || value === "Art";
+const validCategory = (value: unknown): value is string =>
+  typeof value === "string" &&
+  Boolean(
+    db.prepare(`
+      SELECT name FROM categories
+      WHERE name = ? COLLATE BINARY
+    `).get(value)
+  );
 const validId = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= 200;
 

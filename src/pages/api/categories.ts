@@ -47,3 +47,58 @@ export const POST: APIRoute = async ({ request }) => {
 
   return Response.json({ success: true });
 };
+
+// Delete a category
+// -----------------------------------------------------------------
+export const DELETE: APIRoute = async ({ request }) => {
+  const body = await request.json().catch(() => null);
+
+  if (typeof body?.name !== "string") {
+    return Response.json(
+      { error: "Invalid category name" },
+      { status: 400 }
+    );
+  }
+
+  const name = body.name.trim();
+
+  if (["learning", "art"].includes(name.toLowerCase())) {
+    return Response.json(
+      { error: "Default categories cannot be deleted" },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const result = db.prepare(`
+      DELETE FROM categories WHERE name = ?
+    `).run(name);
+
+    if (result.changes === 0) {
+      return Response.json(
+        { error: "Category not found" },
+        { status: 404 }
+      );
+    }
+
+    return Response.json({ success: true });
+
+  } catch (error) {
+    console.error(error);
+
+    if (
+      (error as { code?: string }).code ===
+      "SQLITE_CONSTRAINT_FOREIGNKEY"
+    ) {
+      return Response.json(
+        { error: "Remove the projects and documents in this category first" },
+        { status: 409 }
+      );
+    }
+
+    return Response.json(
+      { error: "Could not delete category" },
+      { status: 500 }
+    );
+  }
+};

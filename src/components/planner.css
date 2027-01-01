@@ -87,3 +87,23 @@
   flex: 1;
   max-width: 250px;
 }
+
+/* Category header */
+
+.category-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.delete-category-button {
+  background: transparent;
+  border: none;
+  color: #b94d79;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.delete-category-button:hover {
+  color: #e63669;
+}

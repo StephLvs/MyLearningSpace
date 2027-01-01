@@ -5,7 +5,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import "./library.css";
 
-type Category = "Learning" | "Art";
+type Category = string;
 type Summary = { id: string; title: string; category: Category; updated_at: string };
 type Document = Summary & { content: JSONContent };
 
@@ -16,6 +16,7 @@ export default function Library() {
   const [active, setActive] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<Category>("Learning");
+  const [categories, setCategories] = useState<Category[]>([]);
   const [status, setStatus] = useState("Choose a document or create one.");
   const [loading, setLoading] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -23,6 +24,31 @@ export default function Library() {
   const editorRef = useRef<ReturnType<typeof useEditor>>(null);
   const dirtyRef = useRef(false);
   const activeRef = useRef<string | null>(null);
+
+  // Load categories from the database
+  // -----------------------------------------------------------------
+  useEffect(() => {
+    async function loadCategories() {
+      try {
+        const response = await fetch("/api/categories", {
+          cache: "no-store",
+        });
+
+        if (!response.ok) {
+          throw new Error("Could not load categories");
+        }
+
+        const data: Category[] = await response.json();
+        setCategories(data);
+
+      } catch (error) {
+        console.error(error);
+      }
+    }
+
+    void loadCategories();
+  }, []);
+  
 
   function markDirty() {
     dirtyRef.current = true;
@@ -179,16 +205,24 @@ export default function Library() {
         <button type="button" className="library-primary" onClick={() => void createDocument()} disabled={loading || !editor}>
           + New document
         </button>
-        <h3>Learning</h3>
-        {documents.filter((item) => item.category === "Learning").map((item) => (
-          <button key={item.id} type="button" className={item.id === active ? "library-selected" : ""}
-            onClick={() => void openDocument(item.id)}>{item.title}</button>
-        ))}
-        <h3>Art</h3>
-        {documents.filter((item) => item.category === "Art").map((item) => (
-          <button key={item.id} type="button" className={item.id === active ? "library-selected" : ""}
-            onClick={() => void openDocument(item.id)}>{item.title}</button>
-        ))}
+       {categories.map((group) => (
+        <div key={group}>
+          <h3>{group}</h3>
+
+          {documents
+            .filter((item) => item.category === group)
+            .map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === active ? "library-selected" : ""}
+                onClick={() => void openDocument(item.id)}
+              >
+                {item.title}
+              </button>
+            ))}
+        </div>
+      ))}
       </aside>
 
       <section className="library-document">
@@ -199,8 +233,11 @@ export default function Library() {
                 onChange={(event) => { setTitle(event.target.value); markDirty(); }} />
               <select aria-label="Category" value={category}
                 onChange={(event) => { setCategory(event.target.value as Category); markDirty(); }}>
-                <option value="Learning">Learning</option>
-                <option value="Art">Art</option>
+                {categories.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="library-toolbar" aria-label="Formatting tools">

@@ -144,6 +144,49 @@ export default function Planner() {
       setBusy(false);
     }
   }
+
+  // Delete a category
+// -----------------------------------------------------------------
+async function deleteCategory(categoryName: string) {
+  if (busy) return;
+
+  if (!window.confirm(`Delete category "${categoryName}"?`)) {
+    return;
+  }
+
+  setBusy(true);
+  setError("");
+
+  try {
+    const response = await fetch("/api/categories", {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: categoryName,
+      }),
+    });
+
+    if (!response.ok) {
+      const result = await response.json();
+      throw new Error(result.error ?? "Could not delete category");
+    }
+
+    await loadCategories();
+
+    if (category === categoryName) {
+      setCategory("Learning");
+    }
+
+  } catch (error) {
+    setError(
+      error instanceof Error ? error.message : "Unknown error"
+    );
+  } finally {
+    setBusy(false);
+  }
+}
   // Send an operation to the SQLite backend and refresh the projects
   // -----------------------------------------------------------------
   async function runAction(
@@ -368,7 +411,21 @@ export default function Planner() {
           );
           return (
             <section key={group} className="project-section">
-              <h2>{group}</h2>
+              <div className="category-header">
+                <h2>{group}</h2>
+
+                {!["Learning", "Art"].includes(group) && (
+                  <button
+                    type="button"
+                    className="delete-category-button"
+                    disabled={busy}
+                    onClick={() => void deleteCategory(group)}
+                    aria-label={`Delete ${group}`}
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
               {groupProjects.length === 0 && (
                 <p className="empty-message">
                   No projects yet.

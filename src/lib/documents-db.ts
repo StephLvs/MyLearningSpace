@@ -5,7 +5,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
-    category TEXT NOT NULL CHECK (category IN ('Learning', 'Art')),
+    category TEXT NOT NULL REFERENCES categories(name),
     content TEXT NOT NULL DEFAULT '{"type":"doc","content":[{"type":"paragraph"}]}',
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP

@@ -7,7 +7,7 @@ export const prerender = false;
 type ProjectRow = {
   id: string;
   name: string;
-  category: "Learning" | "Art";
+  category: string;
 };
 
 type TaskRow = {
@@ -81,14 +81,20 @@ export const POST: APIRoute = async ({ request }) => {
         if (!validId(body.id) || !textValue(body.name))
           return badRequest("Invalid project");
 
-        if (body.category !== "Learning" &&
-            body.category !== "Art")
+        if (typeof body.category !== "string")
           return badRequest("Invalid category");
+
+        const category = db.prepare(`
+          SELECT name FROM categories WHERE name = ?
+        `).get(body.category) as { name: string } | undefined;
+
+        if (!category)
+          return badRequest("Category not found");
 
         db.prepare(
           `INSERT INTO projects (id, name, category)
            VALUES (?, ?, ?)`
-        ).run(body.id, body.name.trim(), body.category);
+        ).run(body.id, body.name.trim(), category.name);
         break;
       }
 
