@@ -74,3 +74,16 @@
   padding-left: 20px;
   margin-bottom: 15px;
 }
+
+/* Category creation form */
+
+.category-form {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.category-form input {
+  flex: 1;
+  max-width: 250px;
+}

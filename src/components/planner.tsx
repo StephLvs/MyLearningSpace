@@ -6,7 +6,7 @@ import DateTimePicker from "./DateTimePicker";
 
 // Data structures for projects and tasks
 // -----------------------------------------------------------------
-type Category = "Learning" | "Art";
+type Category = string;
 type Task = {
   id: string;
   title: string;
@@ -63,6 +63,8 @@ export default function Planner() {
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({});
   const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
   const [durationInputs, setDurationInputs] = useState<Record<string, string>>({});
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [newCategory, setNewCategory] = useState("");
 
 
   // Load projects and their tasks from the SQLite database through the API
@@ -87,6 +89,61 @@ export default function Planner() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Load categories from the database
+  // -----------------------------------------------------------------
+  async function loadCategories() {
+    const response = await fetch("/api/categories", {
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      throw new Error("Could not load categories");
+    }
+
+    const data: Category[] = await response.json();
+    setCategories(data);
+  }
+
+  useEffect(() => {
+    loadCategories().catch((err) => setError(err.message));
+  }, []);
+  
+  // Create a new category
+  // -----------------------------------------------------------------
+  async function addCategory() {
+    if (!newCategory.trim() || busy) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/categories", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: newCategory.trim(),
+        }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error ?? "Could not create category");
+      }
+
+      await loadCategories();
+      setCategory(newCategory.trim());
+      setNewCategory("");
+
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Unknown error"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   // Send an operation to the SQLite backend and refresh the projects
   // -----------------------------------------------------------------
   async function runAction(
@@ -236,6 +293,26 @@ export default function Planner() {
 
   return (
     <div className="planner">
+      {/* Form to create a new category */}
+      {/* ----------------------------------------------------------- */}
+      <form
+        className="category-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void addCategory();
+        }}
+      >
+        <input
+          placeholder="New category..."
+          aria-label="New category name"
+          value={newCategory}
+          onChange={(event) => setNewCategory(event.target.value)}
+        />
+
+        <button type="submit" disabled={busy}>
+          Add category
+        </button>
+      </form>
       {/* Form to create a new project */}
       {/* ----------------------------------------------------------- */}
       <form
@@ -258,8 +335,11 @@ export default function Planner() {
             setCategory(event.target.value as Category)
           }
         >
-          <option value="Learning">Learning</option>
-          <option value="Art">Art</option>
+          {categories.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
         </select>
         <button type="submit" disabled={busy}>
           Add project
@@ -279,10 +359,10 @@ export default function Planner() {
         <p>Loading projects...</p>
       )}
 
-      {/* Display projects grouped by category: Learning or Art */}
+      {/* Display projects grouped by category */}
       {/* ----------------------------------------------------------- */}
       {!loading &&
-        (["Learning", "Art"] as Category[]).map((group) => {
+        categories.map((group) => {
           const groupProjects = projects.filter(
             (project) => project.category === group
           );

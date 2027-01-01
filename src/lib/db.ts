@@ -15,6 +15,13 @@ db.pragma("foreign_keys = ON");
 
 // Create tables if they don't exist
 db.exec(`
+  CREATE TABLE IF NOT EXISTS categories (
+    name TEXT PRIMARY KEY COLLATE NOCASE
+  );
+  
+  INSERT OR IGNORE INTO categories (name)
+    VALUES ('Learning'), ('Art');
+
   CREATE TABLE IF NOT EXISTS calendar_events (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -26,8 +33,9 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    category TEXT NOT NULL
-      CHECK (category IN ('Learning', 'Art'))
+    category TEXT NOT NULL,
+    FOREIGN KEY (category)
+      REFERENCES categories(name)
   );
 
   CREATE TABLE IF NOT EXISTS tasks (
