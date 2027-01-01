@@ -1,10 +1,33 @@
+/* Flatpickr */
 
-/* Translucent Event Editor */
+.flatpickr-calendar {
+  z-index: 1100 !important;
+  background: #fff0f7;
+  border: 1px solid #ffc0dc;
+  box-shadow: 0 12px 35px rgba(183, 79, 125, 0.20);
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover {
+  background: var(--green);
+  border-color: var(--green);
+  color: #173c2e;
+}
+/* Translucent Event Editor Popup */
 /* ------------------------------------------------------- */
 
 .modal-backdrop {
+  position: fixed;
+  inset: 0;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
   background: rgba(95, 45, 70, 0.20);
   backdrop-filter: blur(5px);
+
+  z-index: 1000;
 }
 
 .event-modal {
@@ -34,18 +57,33 @@
   background: var(--accent-hover);
 }
 
-/* Flatpickr */
 
-.flatpickr-calendar {
-  z-index: 1100 !important;
-  background: #fff0f7;
-  border: 1px solid #ffc0dc;
-  box-shadow: 0 12px 35px rgba(183, 79, 125, 0.20);
+
+/* Calendar layout */
+/* ------------------------------------------------------- */
+
+.content:has(.study-calendar) {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+  padding-bottom: 20px;
+  box-sizing: border-box;
 }
 
-.flatpickr-day.selected,
-.flatpickr-day.selected:hover {
-  background: var(--green);
-  border-color: var(--green);
-  color: #173c2e;
+.study-calendar {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+}
+
+.study-calendar .fc-timegrid-slot {
+  height: 16px;
+}
+
+.study-calendar .fc-timegrid-slot-label-cushion {
+  font-size: 0.75rem;
+  padding: 0 4px;
+  line-height: 1;
 }

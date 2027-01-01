@@ -286,7 +286,9 @@ export default function StudyCalendar() {
         nowIndicator // show current time line
         selectable={loaded && !busy} // allow date selection
         editable={loaded && !busy} // allow event drag & drop and resizing
-        height="auto"
+        height= "100%"
+        expandRows={true}
+        dayMaxEvents={true}
         events={events}
         select={openNewEvent}
         // event-driven callbacks : detects user interactions and then calls the handler function
