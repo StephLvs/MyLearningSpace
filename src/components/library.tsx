@@ -38,8 +38,10 @@ export default function Library() {
           throw new Error("Could not load categories");
         }
 
-        const data: Category[] = await response.json();
-        setCategories(data);
+        const data: { name: string; color: string }[] =
+          await response.json();
+
+        setCategories(data.map((item) => item.name));
 
       } catch (error) {
         console.error(error);

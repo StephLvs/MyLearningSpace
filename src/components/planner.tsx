@@ -1,3 +1,4 @@
+
 // React, CSS imports
 // -----------------------------------------------------------------
 import { useEffect, useState } from "react";
@@ -7,6 +8,12 @@ import DateTimePicker from "./DateTimePicker";
 // Data structures for projects and tasks
 // -----------------------------------------------------------------
 type Category = string;
+
+type CategoryInfo = {
+  name: string;
+  color: string;
+};
+
 type Task = {
   id: string;
   title: string;
@@ -59,12 +66,17 @@ export default function Planner() {
   // React states for project and task inputs
   // -----------------------------------------------------------------
   const [name, setName] = useState("");
-  const [category, setCategory] = useState<Category>("Learning");
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({});
   const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
   const [durationInputs, setDurationInputs] = useState<Record<string, string>>({});
-  const [categories, setCategories] = useState<Category[]>([]);
+
+  // React states for categories and navigation
+  // -----------------------------------------------------------------
+  const [categories, setCategories] = useState<CategoryInfo[]>([]);
+  const [category, setCategory] = useState<Category>("");
+  const [newCategoryColor, setNewCategoryColor] = useState("#FFB6D5");
   const [newCategory, setNewCategory] = useState("");
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
 
 
   // Load projects and their tasks from the SQLite database through the API
@@ -89,6 +101,7 @@ export default function Planner() {
       .finally(() => setLoading(false));
   }, []);
 
+
   // Load categories from the database
   // -----------------------------------------------------------------
   async function loadCategories() {
@@ -100,18 +113,39 @@ export default function Planner() {
       throw new Error("Could not load categories");
     }
 
-    const data: Category[] = await response.json();
+    const data: CategoryInfo[] = await response.json();
+
+    if (
+      !Array.isArray(data) ||
+      !data.every((item) =>
+        item &&
+        typeof item.name === "string" &&
+        typeof item.color === "string"
+      )
+    ) {
+      throw new Error("Invalid category data");
+    }
+
     setCategories(data);
+
+    setCategory((previous) =>
+      data.some((item) => item.name === previous)
+        ? previous
+        : ""
+    );
   }
 
   useEffect(() => {
     loadCategories().catch((err) => setError(err.message));
   }, []);
-  
+
+
   // Create a new category
   // -----------------------------------------------------------------
   async function addCategory() {
     if (!newCategory.trim() || busy) return;
+
+    const categoryName = newCategory.trim();
 
     setBusy(true);
     setError("");
@@ -123,7 +157,8 @@ export default function Planner() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: newCategory.trim(),
+          name: categoryName,
+          color: newCategoryColor,
         }),
       });
 
@@ -133,7 +168,9 @@ export default function Planner() {
       }
 
       await loadCategories();
-      setCategory(newCategory.trim());
+
+      setCategory(categoryName);
+      setSelectedProjectId(null);
       setNewCategory("");
 
     } catch (error) {
@@ -145,48 +182,52 @@ export default function Planner() {
     }
   }
 
+
   // Delete a category
-// -----------------------------------------------------------------
-async function deleteCategory(categoryName: string) {
-  if (busy) return;
+  // -----------------------------------------------------------------
+  async function deleteCategory(categoryName: string) {
+    if (busy) return;
 
-  if (!window.confirm(`Delete category "${categoryName}"?`)) {
-    return;
-  }
-
-  setBusy(true);
-  setError("");
-
-  try {
-    const response = await fetch("/api/categories", {
-      method: "DELETE",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name: categoryName,
-      }),
-    });
-
-    if (!response.ok) {
-      const result = await response.json();
-      throw new Error(result.error ?? "Could not delete category");
+    if (!window.confirm(`Delete category "${categoryName}"?`)) {
+      return;
     }
 
-    await loadCategories();
+    setBusy(true);
+    setError("");
 
-    if (category === categoryName) {
-      setCategory("Learning");
+    try {
+      const response = await fetch("/api/categories", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: categoryName,
+        }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error ?? "Could not delete category");
+      }
+
+      await loadCategories();
+
+      if (category === categoryName) {
+        setCategory("");
+        setSelectedProjectId(null);
+      }
+
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Unknown error"
+      );
+    } finally {
+      setBusy(false);
     }
-
-  } catch (error) {
-    setError(
-      error instanceof Error ? error.message : "Unknown error"
-    );
-  } finally {
-    setBusy(false);
   }
-}
+
+
   // Send an operation to the SQLite backend and refresh the projects
   // -----------------------------------------------------------------
   async function runAction(
@@ -194,6 +235,7 @@ async function deleteCategory(categoryName: string) {
     payload: Record<string, unknown>
   ): Promise<boolean> {
     if (busy) return false;
+
     setBusy(true);
     setError("");
 
@@ -208,6 +250,7 @@ async function deleteCategory(categoryName: string) {
           ...payload,
         }),
       });
+
       if (!response.ok) {
         const result = await response.json();
         throw new Error(result.error ?? "Operation failed");
@@ -215,7 +258,9 @@ async function deleteCategory(categoryName: string) {
 
       // Refresh React state using the latest database contents
       await loadProjects();
+
       return true;
+
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unknown error"
@@ -230,16 +275,22 @@ async function deleteCategory(categoryName: string) {
   // Create a new project in SQLite
   // -----------------------------------------------------------------
   async function addProject() {
-    if (!name.trim()) return;
+    if (!name.trim() || !category) return;
+
+    const id = crypto.randomUUID();
+
     const success = await runAction("addProject", {
-      id: crypto.randomUUID(),
+      id,
       name: name.trim(),
       category,
     });
+
     if (success) {
       setName("");
+      setSelectedProjectId(id);
     }
   }
+
 
   // Delete a project and its tasks from SQLite
   // Associated calendar sessions are also deleted by the API
@@ -248,16 +299,24 @@ async function deleteCategory(categoryName: string) {
     if (!window.confirm("Delete this project and its tasks?")) {
       return;
     }
-    await runAction("deleteProject", {
+
+    const success = await runAction("deleteProject", {
       projectId,
     });
+
+    if (success && selectedProjectId === projectId) {
+      setSelectedProjectId(null);
+    }
   }
+
 
   // Create a new task within an existing project
   // -----------------------------------------------------------------
   async function addTask(projectId: string) {
     const title = taskInputs[projectId]?.trim();
+
     if (!title) return;
+
     const success = await runAction("addTask", {
       id: crypto.randomUUID(),
       projectId,
@@ -272,6 +331,7 @@ async function deleteCategory(categoryName: string) {
     }
   }
 
+
   // Change the completion status of a task
   // The API toggles the completed value in SQLite
   // -----------------------------------------------------------------
@@ -281,6 +341,7 @@ async function deleteCategory(categoryName: string) {
       taskId,
     });
   }
+
 
   // Delete a task from SQLite
   // Its associated calendar event is also deleted by the API
@@ -292,6 +353,7 @@ async function deleteCategory(categoryName: string) {
     });
   }
 
+
   // Function to schedule a task as a calendar event and save it to SQLite
   // The API updates both the task and the calendar event in one transaction
   // -----------------------------------------------------------------
@@ -299,6 +361,7 @@ async function deleteCategory(categoryName: string) {
     const start =
       scheduleInputs[task.id] ??
       task.scheduledStart;
+
     const duration = Number(durationInputs[task.id] ?? "60");
 
     // Verify that the starting time and duration are valid
@@ -331,11 +394,27 @@ async function deleteCategory(categoryName: string) {
   }
 
 
+  // Filter projects belonging to the selected category
+  // -----------------------------------------------------------------
+  const categoryProjects = projects.filter(
+    (project) => project.category === category
+  );
+
+  const activeCategory = categories.find(
+    (item) => item.name === category
+  );
+
+  const selectedProject = categoryProjects.find(
+    (project) => project.id === selectedProjectId
+  );
+
+
   // React JSX : Planner interface
-  // ----------------------------------------------------------------
+  // -----------------------------------------------------------------
 
   return (
     <div className="planner">
+
       {/* Form to create a new category */}
       {/* ----------------------------------------------------------- */}
       <form
@@ -352,43 +431,20 @@ async function deleteCategory(categoryName: string) {
           onChange={(event) => setNewCategory(event.target.value)}
         />
 
-        <button type="submit" disabled={busy}>
+        <input
+          type="color"
+          aria-label="Category color"
+          value={newCategoryColor}
+          onChange={(event) =>
+            setNewCategoryColor(event.target.value)
+          }
+        />
+
+        <button type="submit" disabled={busy || !newCategory.trim()}>
           Add category
         </button>
       </form>
-      {/* Form to create a new project */}
-      {/* ----------------------------------------------------------- */}
-      <form
-        className="project-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy) void addProject();
-        }}
-      >
-        <input
-          aria-label="Project name"
-          placeholder="New project name..."
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <select
-          aria-label="Project category"
-          value={category}
-          onChange={(event) =>
-            setCategory(event.target.value as Category)
-          }
-        >
-          {categories.map((item) => (
-            <option key={item} value={item}>
-              {item}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={busy}>
-          Add project
-        </button>
 
-      </form>
 
       {/* Display API errors and loading status */}
       {/* ----------------------------------------------------------- */}
@@ -402,191 +458,314 @@ async function deleteCategory(categoryName: string) {
         <p>Loading projects...</p>
       )}
 
-      {/* Display projects grouped by category */}
+
+      {/* Category navigation */}
+      {/* ----------------------------------------------------------- */}
+      <nav className="category-nav" aria-label="Categories">
+        {categories.map((item) => (
+          <button
+            key={item.name}
+            type="button"
+            disabled={busy}
+            className={
+              category === item.name
+                ? "category-tab active"
+                : "category-tab"
+            }
+            style={{
+              borderColor: item.color,
+              backgroundColor:
+                category === item.name
+                  ? `color-mix(in srgb, ${item.color} 45%, white)`
+                  : undefined,
+            }}
+            aria-pressed={category === item.name}
+            onClick={() => {
+              setCategory(item.name);
+              setSelectedProjectId(null);
+            }}
+          >
+            <span
+              className="category-dot"
+              style={{ backgroundColor: item.color }}
+            />
+
+            {item.name}
+          </button>
+        ))}
+      </nav>
+
+
+      {/* Display message when no categories exist */}
+      {/* ----------------------------------------------------------- */}
+      {categories.length === 0 && !loading && (
+        <p className="empty-message">
+          No categories yet. Create a category to get started.
+        </p>
+      )}
+
+      {categories.length > 0 && !category && (
+        <p className="empty-message">
+          Select a category to display its projects.
+        </p>
+      )}
+
+
+      {/* Form to create a new project */}
+      {/* ----------------------------------------------------------- */}
+      {category && (
+        <>
+          <form
+            className="project-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) void addProject();
+            }}
+          >
+            <input
+              aria-label="Project name"
+              placeholder="New project name..."
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+
+            <button type="submit" disabled={busy || !name.trim()}>
+              Add project
+            </button>
+
+            <button
+              type="button"
+              className="text-button danger-text"
+              disabled={busy}
+              onClick={() => void deleteCategory(category)}
+            >
+              Delete category
+            </button>
+          </form>
+
+
+          {/* Project navigation */}
+          {/* ------------------------------------------------------- */}
+          <nav className="project-nav" aria-label="Projects">
+            {categoryProjects.map((project) => (
+              <button
+                key={project.id}
+                type="button"
+                disabled={busy}
+                className={
+                  selectedProjectId === project.id
+                    ? "project-tab active"
+                    : "project-tab"
+                }
+                style={{
+                  borderColor: activeCategory?.color,
+                  backgroundColor:
+                    selectedProjectId === project.id && activeCategory
+                      ? `color-mix(in srgb, ${activeCategory.color} 45%, white)`
+                      : undefined,
+                }}
+                aria-pressed={selectedProjectId === project.id}
+                onClick={() => setSelectedProjectId(project.id)}
+              >
+                {project.name}
+              </button>
+            ))}
+          </nav>
+
+          {categoryProjects.length === 0 && !loading && (
+            <p className="empty-message">
+              No projects yet. Create a project to get started.
+            </p>
+          )}
+
+          {categoryProjects.length > 0 && !selectedProject && (
+            <p className="empty-message">
+              Select a project to display its tasks.
+            </p>
+          )}
+        </>
+      )}
+
+
+      {/* Display the selected project */}
       {/* ----------------------------------------------------------- */}
       {!loading &&
-        categories.map((group) => {
-          const groupProjects = projects.filter(
-            (project) => project.category === group
-          );
-          return (
-            <section key={group} className="project-section">
-              <div className="category-header">
-                <h2>{group}</h2>
+        categoryProjects
+          .filter((project) => project.id === selectedProjectId)
+          .map((project) => {
+            const completed = project.tasks.filter(
+              (task) => task.completed
+            ).length;
 
-                {!["Learning", "Art"].includes(group) && (
+            return (
+              <article
+                className="project-card"
+                key={project.id}
+                style={{
+                  borderLeft: activeCategory
+                    ? `4px solid ${activeCategory.color}`
+                    : undefined,
+                }}
+              >
+                <div className="project-header">
+                  <div>
+                    <h3>{project.name}</h3>
+                    <small>
+                      {completed} / {project.tasks.length} tasks completed
+                    </small>
+                  </div>
+
                   <button
                     type="button"
-                    className="delete-category-button"
                     disabled={busy}
-                    onClick={() => void deleteCategory(group)}
-                    aria-label={`Delete ${group}`}
+                    className="text-button danger-text"
+                    onClick={() => void deleteProject(project.id)}
                   >
-                    ×
+                    Delete
                   </button>
-                )}
-              </div>
-              {groupProjects.length === 0 && (
-                <p className="empty-message">
-                  No projects yet.
-                </p>
-              )}
+                </div>
 
-              {/* Display every project within the selected category */}
-              {/* --------------------------------------------------- */}
-              {groupProjects.map((project) => {
-                const completed = project.tasks.filter(
-                  (task) => task.completed
-                ).length;
-                return (
-                  <article className="project-card" key={project.id}>
-                    <div className="project-header">
-                      <div>
-                        <h3>{project.name}</h3>
-                        <small>
-                          {completed} / {project.tasks.length} tasks completed
-                        </small>
 
+                {/* Display the tasks belonging to this project */}
+                {/* ----------------------------------------------- */}
+                <ul className="task-list">
+                  {project.tasks.map((task) => (
+                    <li key={task.id}>
+
+                      {/* Task completion checkbox */}
+                      {/* ----------------------------------------- */}
+                      <label>
+                        <input
+                          type="checkbox"
+                          disabled={busy}
+                          checked={task.completed}
+                          onChange={() =>
+                            void toggleTask(task.id)
+                          }
+                        />
+
+                        <span
+                          className={
+                            task.completed ? "completed" : ""
+                          }
+                        >
+                          {task.title}
+                        </span>
+                      </label>
+
+
+                      {/* Schedule the task in the Calendar */}
+                      {/* ----------------------------------------- */}
+                      <div className="schedule-controls">
+                        <DateTimePicker
+                          ariaLabel={`Schedule ${task.title}`}
+                          value={
+                            scheduleInputs[task.id] ??
+                            task.scheduledStart ??
+                            ""
+                          }
+                          onChange={(value) =>
+                            setScheduleInputs((previous) => ({
+                              ...previous,
+                              [task.id]: value,
+                            }))
+                          }
+                          disabled={busy}
+                        />
+
+                        <input
+                          type="text"
+                          aria-label={`End date for ${task.title}`}
+                          placeholder="End date"
+                          value={calculateEndDate(
+                            scheduleInputs[task.id] ??
+                            task.scheduledStart ??
+                            "",
+                            Number(durationInputs[task.id] ?? "60")
+                          )}
+                          readOnly
+                        />
+
+                        <input
+                          type="number"
+                          min="15"
+                          max="1440"
+                          step="15"
+                          aria-label={`Duration for ${task.title} in minutes`}
+                          value={
+                            durationInputs[task.id] ?? "60"
+                          }
+                          disabled={busy}
+                          onChange={(event) =>
+                            setDurationInputs((previous) => ({
+                              ...previous,
+                              [task.id]: event.target.value,
+                            }))
+                          }
+                        />
+
+                        <button
+                          type="button"
+                          className={
+                            task.scheduledStart
+                              ? "reschedule-button"
+                              : "schedule-button"
+                          }
+                          disabled={busy}
+                          onClick={() => void scheduleTask(task)}
+                        >
+                          {task.scheduledStart
+                            ? "Reschedule"
+                            : "Schedule"}
+                        </button>
                       </div>
+
+
+                      {/* Delete the task */}
+                      {/* ----------------------------------------- */}
                       <button
                         type="button"
                         disabled={busy}
-                        className="text-button danger-text"
-                        onClick={() => void deleteProject(project.id)}
+                        className="text-button"
+                        aria-label={`Delete ${task.title}`}
+                        onClick={() => void deleteTask(task.id)}
                       >
-                        Delete
+                        ×
                       </button>
-                    </div>
+                    </li>
+                  ))}
+                </ul>
 
-                    {/* Display the tasks belonging to this project */}
-                    {/* ----------------------------------------------- */}
-                    <ul className="task-list">
-                      {project.tasks.map((task) => 
-                        <li key={task.id}>
-                          {/* Task completion checkbox */}
-                          {/* ----------------------------------------- */}
-                          <label>
-                            <input
-                              type="checkbox"
-                              disabled={busy}
-                              checked={task.completed}
-                              onChange={() =>
-                                void toggleTask(task.id)
-                              }
-                            />
-                            <span
-                              className={
-                                task.completed ? "completed" : ""
-                              }
-                            >
-                              {task.title}
-                            </span>
-                          </label>
 
-                          {/* Schedule the task in the Calendar */}
-                          {/* ----------------------------------------- */}
-                          <div className="schedule-controls">
-                            <DateTimePicker
-                              ariaLabel={`Schedule ${task.title}`}
-                              value={
-                                scheduleInputs[task.id] ??
-                                task.scheduledStart ??
-                                ""
-                              }
-                              onChange={(value) =>
-                                setScheduleInputs((previous) => ({
-                                  ...previous,
-                                  [task.id]: value,
-                                }))
-                              }
-                              disabled={busy}
-                            />
-                            <input
-                              type="text"
-                              aria-label={`End date for ${task.title}`}
-                              placeholder="End date"
-                              value={calculateEndDate(
-                                scheduleInputs[task.id] ??
-                                task.scheduledStart ??
-                                "",
-                                Number(durationInputs[task.id] ?? "60")
-                              )}
-                              readOnly
-/>
-                            <input
-                              type="number"
-                              min="15"
-                              max="1440"
-                              step="15"
-                              aria-label={`Duration for ${task.title} in minutes`}
-                              value={
-                                durationInputs[task.id] ?? "60"
-                              }
-                              onChange={(event) =>
-                                setDurationInputs((previous) => ({
-                                  ...previous,
-                                  [task.id]: event.target.value,
-                                }))
-                              }
-                            />
+                {/* Form to add a task to the current project */}
+                {/* ----------------------------------------------- */}
+                <form
+                  className="task-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (!busy) void addTask(project.id);
+                  }}
+                >
+                  <input
+                    aria-label={`New task for ${project.name}`}
+                    placeholder="Add a task..."
+                    value={taskInputs[project.id] ?? ""}
+                    onChange={(event) =>
+                      setTaskInputs((previous) => ({
+                        ...previous,
+                        [project.id]: event.target.value,
+                      }))
+                    }
+                  />
 
-                            <button
-                              type="button"
-                              className={task.scheduledStart ? "reschedule-button" : "schedule-button"}
-                              disabled={busy}
-                              onClick={() => void scheduleTask(task)}
-                            >
-                              {task.scheduledStart
-                                ? "Reschedule"
-                                : "Schedule"}
-                            </button>
-                          </div>
+                  <button type="submit" disabled={busy}>
+                    Add
+                  </button>
+                </form>
 
-                          {/* Delete the task */}
-                          {/* ----------------------------------------- */}
-                          <button
-                            type="button"
-                            disabled={busy}
-                            className="text-button"
-                            aria-label={`Delete ${task.title}`}
-                            onClick={() => void deleteTask(task.id)}
-                          >
-                            ×
-                          </button>
-                        </li>
-                      )}
-                    </ul>
-
-                    {/* Form to add a task to the current project */}
-                    {/* ----------------------------------------------- */}
-                    <form
-                      className="task-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (!busy) void addTask(project.id);
-                      }}
-                    >
-                      <input
-                        aria-label={`New task for ${project.name}`}
-                        placeholder="Add a task..."
-                        value={taskInputs[project.id] ?? ""}
-                        onChange={(event) =>
-                          setTaskInputs((previous) => ({
-                            ...previous,
-                            [project.id]: event.target.value,
-                          }))
-                        }
-                      />
-                      <button type="submit" disabled={busy}>
-                        Add
-                      </button>
-                    </form>
-                  </article>
-                );
-              })}
-            </section>
-          );
-        })}
+              </article>
+            );
+          })}
     </div>
   );
 }

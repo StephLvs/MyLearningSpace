@@ -7,12 +7,12 @@ export const prerender = false;
 // -----------------------------------------------------------------
 export const GET: APIRoute = () => {
   const categories = db.prepare(`
-    SELECT name FROM categories ORDER BY rowid
-  `).all() as { name: string }[];
+    SELECT name, color
+    FROM categories
+    ORDER BY rowid
+  `).all();
 
-  return Response.json(
-    categories.map((category) => category.name)
-  );
+  return Response.json(categories);
 };
 
 // Create a new category
@@ -32,11 +32,21 @@ export const POST: APIRoute = async ({ request }) => {
   }
 
   const name = body.name.trim();
+  const color = body.color;
+  if (
+    typeof color !== "string" ||
+    !/^#[0-9a-fA-F]{6}$/.test(color)
+    ) {
+    return Response.json(
+        { error: "Invalid category color" },
+        { status: 400 }
+    );
+    }
 
   const result = db.prepare(`
-    INSERT OR IGNORE INTO categories (name)
-    VALUES (?)
-  `).run(name);
+  INSERT OR IGNORE INTO categories (name, color)
+  VALUES (?, ?)
+  `).run(name, color);
 
   if (result.changes === 0) {
     return Response.json(

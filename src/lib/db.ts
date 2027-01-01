@@ -16,11 +16,13 @@ db.pragma("foreign_keys = ON");
 // Create tables if they don't exist
 db.exec(`
   CREATE TABLE IF NOT EXISTS categories (
-    name TEXT PRIMARY KEY COLLATE NOCASE
-  );
+  name TEXT PRIMARY KEY COLLATE NOCASE,
+  color TEXT NOT NULL DEFAULT '#FFB6D5'
+);
   
-  INSERT OR IGNORE INTO categories (name)
-    VALUES ('Learning'), ('Art');
+    INSERT OR IGNORE INTO categories (name, color)
+    VALUES ('Learning', '#FFB6D5'),
+           ('Art', '#B9EFD5');
 
   CREATE TABLE IF NOT EXISTS calendar_events (
     id TEXT PRIMARY KEY,
