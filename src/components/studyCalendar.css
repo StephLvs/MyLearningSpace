@@ -68,7 +68,6 @@
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding-top: 20px;
   padding-bottom: 20px;
   box-sizing: border-box;
 }

@@ -143,6 +143,40 @@ export const POST: APIRoute = async ({ request }) => {
         break;
       }
 
+      // Edit a task and its associated calendar event
+      // -----------------------------------------------------------------
+      case "editTask": {
+        const { taskId, title } = body;
+
+        if (
+          typeof taskId !== "string" ||
+          typeof title !== "string" ||
+          !title.trim()
+        ) {
+          return badRequest("Invalid task title");
+        }
+
+        db.transaction(() => {
+          const result = db.prepare(`
+            UPDATE tasks
+            SET title = ?
+            WHERE id = ?
+          `).run(title.trim(), taskId);
+
+          if (result.changes === 0) {
+            throw new Error("Task not found");
+          }
+
+          db.prepare(`
+            UPDATE calendar_events
+            SET title = ?
+            WHERE id = ?
+          `).run(title.trim(), `task-${taskId}`);
+        })();
+
+        break;
+      }
+
       case "deleteTask": {
         if (!validId(body.taskId))
           return badRequest("Invalid task ID");

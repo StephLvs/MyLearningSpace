@@ -69,6 +69,10 @@ export default function Planner() {
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({});
   const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
   const [durationInputs, setDurationInputs] = useState<Record<string, string>>({});
+  // React states for editing a task
+  // -----------------------------------------------------------------
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [editingTaskTitle, setEditingTaskTitle] = useState("");
 
   // React states for categories and navigation
   // -----------------------------------------------------------------
@@ -342,7 +346,39 @@ export default function Planner() {
     });
   }
 
+    // Enable editing for an existing task
+  // -----------------------------------------------------------------
+  function openTaskEditor(task: Task) {
+    setEditingTaskId(task.id);
+    setEditingTaskTitle(task.title);
+  }
 
+  // Save the modified task title in SQLite
+  // -----------------------------------------------------------------
+  async function editTask(taskId: string) {
+    if (!editingTaskTitle.trim()) {
+      setError("Task title cannot be empty.");
+      return;
+    }
+
+    const success = await runAction("editTask", {
+      taskId,
+      title: editingTaskTitle.trim(),
+    });
+
+    if (success) {
+      setEditingTaskId(null);
+      setEditingTaskTitle("");
+    }
+  }
+
+  // Cancel task title modifications
+  // -----------------------------------------------------------------
+  function cancelTaskEdit() {
+    setEditingTaskId(null);
+    setEditingTaskTitle("");
+  }
+  
   // Delete a task from SQLite
   // Its associated calendar event is also deleted by the API
   // -----------------------------------------------------------------
@@ -632,26 +668,80 @@ export default function Planner() {
                   {project.tasks.map((task) => (
                     <li key={task.id}>
 
-                      {/* Task completion checkbox */}
+                      {/* Task completion checkbox and title */}
                       {/* ----------------------------------------- */}
-                      <label>
+                      <div className="task-title-row">
                         <input
                           type="checkbox"
                           disabled={busy}
                           checked={task.completed}
+                          aria-label={`Complete ${task.title}`}
                           onChange={() =>
                             void toggleTask(task.id)
                           }
                         />
 
-                        <span
-                          className={
-                            task.completed ? "completed" : ""
-                          }
-                        >
-                          {task.title}
-                        </span>
-                      </label>
+                        {editingTaskId === task.id ? (
+                          <div className="task-edit-controls">
+                            <input
+                              type="text"
+                              aria-label="Edit task title"
+                              value={editingTaskTitle}
+                              autoFocus
+                              onChange={(event) =>
+                                setEditingTaskTitle(event.target.value)
+                              }
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") {
+                                  event.preventDefault();
+                                  void editTask(task.id);
+                                }
+
+                                if (event.key === "Escape") {
+                                  cancelTaskEdit();
+                                }
+                              }}
+                            />
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void editTask(task.id)}
+                            >
+                              Save
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busy}
+                              className="text-button"
+                              onClick={cancelTaskEdit}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span
+                              className={
+                                task.completed ? "completed" : ""
+                              }
+                            >
+                              {task.title}
+                            </span>
+
+                            <button
+                              type="button"
+                              className="text-button edit-task-button"
+                              disabled={busy}
+                              aria-label={`Edit ${task.title}`}
+                              onClick={() => openTaskEditor(task)}
+                            >
+                              ✎
+                            </button>
+                          </>
+                        )}
+                      </div>
 
 
                       {/* Schedule the task in the Calendar */}

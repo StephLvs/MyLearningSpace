@@ -243,6 +243,47 @@
   color: var(--muted);
 }
 
+/* Task title editing */
+/* ------------------------------------------------------- */
+
+.task-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.task-title-row input[type="checkbox"] {
+  margin: 0;
+}
+
+.task-edit-controls {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+}
+
+.task-edit-controls input {
+  flex: 1;
+}
+
+.edit-task-button {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.edit-task-button:hover {
+  color: var(--accent);
+}
+
+.task-title-row button,
+.task-title-row input {
+  margin-bottom: 0;
+}
 
 /* Task scheduling controls */
 /* ------------------------------------------------------- */
