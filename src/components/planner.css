@@ -234,19 +234,30 @@
 }
 
 
-/* Project creation form */
+/* Add project button */
 /* ------------------------------------------------------- */
 
-.project-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
+.planner button.add-project-button {
+  display: block;
+  width: 100%;
+  padding: 6px;
   margin-bottom: 15px;
+
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+
+  color: var(--muted);
+  font-size: 24px;
+  font-weight: 400;
+
+  transition: background 0.2s ease;
 }
 
-.project-form input {
-  flex: 1;
+.planner button.add-project-button:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 

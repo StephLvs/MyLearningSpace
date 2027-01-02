@@ -77,6 +77,9 @@ export default function Planner() {
   const [repeatInputs, setRepeatInputs] = useState<
     Record<string, RepeatFrequency>
   >({});
+  // React state for the project creation popup
+  // -----------------------------------------------------------------
+  const [showProjectEditor, setShowProjectEditor] = useState(false);
   // React states for editing a task
   // -----------------------------------------------------------------
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -356,6 +359,7 @@ export default function Planner() {
     if (success) {
       setName("");
       setSelectedProjectId(id);
+      setShowProjectEditor(false);
     }
   }
 
@@ -709,7 +713,70 @@ export default function Planner() {
           document.body
         )
       }
+      {/* Project creation popup */}
+      {/* ----------------------------------------------------------- */}
+      {showProjectEditor && typeof document !== "undefined" &&
+        createPortal(
+          <div className="category-modal-backdrop">
+            <form
+              className="category-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="project-modal-title"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!busy) void addProject();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !busy) {
+                  setShowProjectEditor(false);
+                }
+              }}
+            >
+              <h2 id="project-modal-title">New project</h2>
 
+              <label>
+                Project name
+                <input
+                  type="text"
+                  placeholder="New project name..."
+                  value={name}
+                  disabled={busy}
+                  autoFocus
+                  onChange={(event) =>
+                    setName(event.target.value)
+                  }
+                />
+              </label>
+
+              {error && (
+                <p role="alert" style={{ color: "#c0392b" }}>
+                  {error}
+                </p>
+              )}
+
+              <div className="category-modal-actions">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setShowProjectEditor(false)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="category-save-button"
+                  disabled={busy || !name.trim()}
+                >
+                  Add project
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )
+      }
 
       {/* Display message when no categories exist */}
       {/* ----------------------------------------------------------- */}
@@ -730,26 +797,6 @@ export default function Planner() {
       {/* ----------------------------------------------------------- */}
       {category && (
         <>
-          <form
-            className="project-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!busy) void addProject();
-            }}
-          >
-            <input
-              aria-label="Project name"
-              placeholder="New project name..."
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-
-            <button type="submit" disabled={busy || !name.trim()}>
-              Add project
-            </button>
-          </form>
-
-
           {/* Project navigation */}
           {/* ------------------------------------------------------- */}
           <nav className="project-nav" aria-label="Projects">
@@ -771,12 +818,32 @@ export default function Planner() {
                       : undefined,
                 }}
                 aria-pressed={selectedProjectId === project.id}
-                onClick={() => setSelectedProjectId(project.id)}
+                onClick={() =>
+                  setSelectedProjectId((previous) =>
+                    previous === project.id ? null : project.id
+                  )
+                }
               >
                 {project.name}
               </button>
             ))}
           </nav>
+
+          {/* Button to create a new project */}
+          {/* ------------------------------------------------------- */}
+          <button
+            type="button"
+            className="add-project-button"
+            aria-label="Add project"
+            disabled={busy}
+            onClick={() => {
+              setName("");
+              setError("");
+              setShowProjectEditor(true);
+            }}
+          >
+            +
+          </button>         
 
           {categoryProjects.length === 0 && !loading && (
             <p className="empty-message">
