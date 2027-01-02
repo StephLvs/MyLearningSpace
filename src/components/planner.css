@@ -115,10 +115,78 @@
 }
 
 
-/* Category and project navigation bars */
+/* Category navigation bar */
 /* ------------------------------------------------------- */
 
-.category-nav,
+.category-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.category-nav:empty {
+  display: none;
+}
+
+.category-tab-group {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 130px;
+
+  border: 1px solid;
+  border-radius: 12px;
+  overflow: hidden;
+
+  transition: background 0.2s ease;
+}
+
+/* Category selection button */
+
+.planner .category-tab-group button.category-tab {
+  flex: 1;
+  min-width: 0;
+
+  background: transparent;
+  border: none;
+  border-radius: 0;
+
+  color: var(--text);
+  padding: 14px;
+  margin: 0;
+  font-weight: 400;
+  box-shadow: none;
+}
+
+.planner .category-tab-group.active .category-tab {
+  font-weight: 600;
+}
+
+.planner .category-tab-group button.category-tab:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Category edit icon */
+
+.planner .category-tab-group .category-edit-icon {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  padding: 8px 12px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.planner .category-tab-group .category-edit-icon:hover {
+  color: var(--accent);
+}
+
+
+/* Project navigation bar */
+/* ------------------------------------------------------- */
+
 .project-nav {
   display: flex;
   flex-wrap: wrap;
@@ -131,12 +199,10 @@
   border-radius: 12px;
 }
 
-.category-nav:empty,
 .project-nav:empty {
   display: none;
 }
 
-.planner button.category-tab,
 .planner button.project-tab {
   flex: 1;
   min-width: 120px;
@@ -147,6 +213,7 @@
   gap: 8px;
 
   padding: 12px 18px;
+  margin-bottom: 0;
 
   background: #fff0f7;
   border: 1px solid #efccdc;
@@ -158,21 +225,12 @@
   transition: background 0.2s ease;
 }
 
-.planner button.category-tab:hover,
 .planner button.project-tab:hover {
   background: #ffdfed;
 }
 
-.planner button.category-tab.active,
 .planner button.project-tab.active {
   font-weight: 600;
-}
-
-.category-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex-shrink: 0;
 }
 
 
@@ -345,38 +403,83 @@
   color: var(--muted);
 }
 
-/* Category editing */
+/* Category editing popup */
 /* ------------------------------------------------------- */
 
-.category-edit-form {
+.category-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 14px;
-  margin-bottom: 15px;
+  justify-content: center;
 
-  background: var(--surface);
+  background: rgba(64, 55, 71, 0.20);
+  backdrop-filter: blur(4px);
+}
+
+.category-modal {
+  width: 400px;
+  max-width: 90vw;
+  padding: 24px;
+
+  background: #fff0f7;
+  border: 1px solid white;
+  border-radius: 20px;
+
+  box-shadow: 0 12px 40px rgba(199, 98, 146, 0.20);
+}
+
+.category-modal h2 {
+  margin-top: 0;
+}
+
+.category-modal label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.category-modal input {
+  background: rgba(255, 255, 255, 0.75);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--text);
 }
 
-.category-edit-form input[type="text"] {
-  flex: 1;
-  max-width: 250px;
-}
-
-.category-edit-form input[type="color"] {
-  width: 45px;
-  height: 36px;
+.category-modal input[type="color"] {
+  width: 60px;
+  height: 40px;
   padding: 3px;
   cursor: pointer;
 }
 
-.edit-category-button {
-  color: var(--muted);
+/* Popup buttons */
+
+.category-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
 }
 
-.edit-category-button:hover {
-  color: var(--accent);
+.category-modal-actions button {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-bottom: 0;
+}
+
+.category-delete-button {
+  margin-right: auto;
+  background: #ffd1d6;
+  color: #a63e50;
+}
+
+.category-save-button {
+  background: var(--mint);
+  color: #286649;
 }

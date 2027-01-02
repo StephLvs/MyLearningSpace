@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import "./planner.css";
 import DateTimePicker from "./DateTimePicker";
+import { createPortal } from "react-dom";
 
 // Data structures for projects and tasks
 // -----------------------------------------------------------------
@@ -222,6 +223,7 @@ export default function Planner() {
       }
 
       await loadCategories();
+      setEditingCategory(false);
 
       if (category === categoryName) {
         setCategory("");
@@ -550,86 +552,129 @@ export default function Planner() {
       )}
 
 
-      {/* Category navigation */}
+      {/* Category navigation bar */}
       {/* ----------------------------------------------------------- */}
-      <nav className="category-nav" aria-label="Categories">
+      <nav className="category-nav">
         {categories.map((item) => (
-          <button
+          <div
             key={item.name}
-            type="button"
-            disabled={busy}
-            className={
-              category === item.name
-                ? "category-tab active"
-                : "category-tab"
-            }
+            className={`category-tab-group ${
+              category === item.name ? "active" : ""
+            }`}
             style={{
-              borderColor: item.color,
               backgroundColor:
                 category === item.name
-                  ? `color-mix(in srgb, ${item.color} 45%, white)`
-                  : undefined,
-            }}
-            aria-pressed={category === item.name}
-            onClick={() => {
-              setCategory(item.name);
-              setSelectedProjectId(null);
+                  ? item.color
+                  : "rgba(255, 255, 255, 0.6)",
+              borderColor: item.color,
             }}
           >
-            <span
-              className="category-dot"
-              style={{ backgroundColor: item.color }}
-            />
+            <button
+              type="button"
+              className="category-tab"
+              disabled={busy}
+              onClick={() => {
+                setCategory(item.name);
+                setSelectedProjectId(null);
+                setEditingCategory(false);
+              }}
+            >
+              {item.name}
+            </button>
 
-            {item.name}
-          </button>
+            <button
+              type="button"
+              className="text-button category-edit-icon"
+              disabled={busy}
+              aria-label={`Edit ${item.name}`}
+              onClick={() => {
+                if (category !== item.name) {
+                  setSelectedProjectId(null);
+                }
+
+                setCategory(item.name);
+                openCategoryEditor(item);
+              }}
+            >
+              ✎
+            </button>
+          </div>
         ))}
       </nav>
 
-      {/* Edit the selected category */}
+      {/* Category editing popup */}
       {/* ----------------------------------------------------------- */}
-      {editingCategory && (
-        <form
-          className="category-edit-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void editCategory();
-          }}
-        >
-          <input
-            type="text"
-            aria-label="Edit category name"
-            value={editingCategoryName}
-            disabled={busy}
-            onChange={(event) =>
-              setEditingCategoryName(event.target.value)
-            }
-          />
+      {editingCategory && typeof document !== "undefined" &&
+        createPortal(
+          <div className="category-modal-backdrop">
+            <form
+              className="category-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="category-modal-title"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void editCategory();
+              }}
+            >
+              <h2 id="category-modal-title">Edit category</h2>
 
-          <input
-            type="color"
-            aria-label="Edit category color"
-            value={editingCategoryColor}
-            disabled={busy}
-            onChange={(event) =>
-              setEditingCategoryColor(event.target.value)
-            }
-          />
+              <label>
+                Category name
+                <input
+                  type="text"
+                  value={editingCategoryName}
+                  disabled={busy}
+                  autoFocus
+                  onChange={(event) =>
+                    setEditingCategoryName(event.target.value)
+                  }
+                />
+              </label>
 
-          <button type="submit" disabled={busy}>
-            Save
-          </button>
+              <label>
+                Category color
+                <input
+                  type="color"
+                  value={editingCategoryColor}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setEditingCategoryColor(event.target.value)
+                  }
+                />
+              </label>
 
-          <button
-            type="button"
-            className="text-button"
-            disabled={busy}
-            onClick={() => setEditingCategory(false)}
-          >
-            Cancel
-          </button>
-        </form>
-      )}
+              <div className="category-modal-actions">
+                <button
+                  type="button"
+                  className="category-delete-button"
+                  disabled={busy}
+                  onClick={() => void deleteCategory(category)}
+                >
+                  Delete
+                </button>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setEditingCategory(false)}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="category-save-button"
+                  disabled={busy}
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )
+      }
 
 
       {/* Display message when no categories exist */}
@@ -667,30 +712,6 @@ export default function Planner() {
 
             <button type="submit" disabled={busy || !name.trim()}>
               Add project
-            </button>
-
-            <button
-              type="button"
-              className="text-button edit-category-button"
-              disabled={busy || editingCategory}
-              onClick={() => {
-                const item = categories.find(
-                  (item) => item.name === category
-                );
-
-                if (item) openCategoryEditor(item);
-              }}
-            >
-              ✎ Edit category
-            </button>
-
-            <button
-              type="button"
-              className="text-button danger-text"
-              disabled={busy}
-              onClick={() => void deleteCategory(category)}
-            >
-              Delete category
             </button>
           </form>
 
