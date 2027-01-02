@@ -112,3 +112,96 @@ export const DELETE: APIRoute = async ({ request }) => {
     );
   }
 };
+
+// Edit an existing category
+// -----------------------------------------------------------------
+export const PATCH: APIRoute = async ({ request }) => {
+  const body = await request.json().catch(() => null);
+
+  if (
+    typeof body?.oldName !== "string" ||
+    typeof body?.name !== "string" ||
+    !body.name.trim() ||
+    body.name.trim().length > 50 ||
+    typeof body.color !== "string" ||
+    !/^#[0-9A-Fa-f]{6}$/.test(body.color)
+  ) {
+    return Response.json(
+      { error: "Invalid category name or color" },
+      { status: 400 }
+    );
+  }
+
+  const oldName = body.oldName;
+  const name = body.name.trim();
+  const color = body.color;
+
+  const existing = db.prepare(`
+    SELECT name FROM categories
+    WHERE name = ?
+  `).get(oldName);
+
+  if (!existing) {
+    return Response.json(
+      { error: "Category not found" },
+      { status: 404 }
+    );
+  }
+
+  const duplicate = db.prepare(`
+    SELECT name FROM categories
+    WHERE name = ? AND name <> ?
+  `).get(name, oldName);
+
+  if (duplicate) {
+    return Response.json(
+      { error: "Category already exists" },
+      { status: 409 }
+    );
+  }
+
+  try {
+    db.transaction(() => {
+      // Verify foreign keys at the end of the transaction
+      db.pragma("defer_foreign_keys = ON");
+
+      // Update the category
+      db.prepare(`
+        UPDATE categories
+        SET name = ?, color = ?
+        WHERE name = ?
+      `).run(name, color, oldName);
+
+      // Update the associated projects
+      db.prepare(`
+        UPDATE projects
+        SET category = ?
+        WHERE category = ?
+      `).run(name, oldName);
+
+      // Update the associated Library documents
+      const documentsTable = db.prepare(`
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name = 'documents'
+      `).get();
+
+      if (documentsTable) {
+        db.prepare(`
+          UPDATE documents
+          SET category = ?
+          WHERE category = ?
+        `).run(name, oldName);
+      }
+    })();
+
+    return Response.json({ success: true });
+
+  } catch (error) {
+    console.error(error);
+
+    return Response.json(
+      { error: "Could not update category" },
+      { status: 500 }
+    );
+  }
+};

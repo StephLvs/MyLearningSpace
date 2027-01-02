@@ -19,10 +19,6 @@ db.exec(`
   name TEXT PRIMARY KEY COLLATE NOCASE,
   color TEXT NOT NULL DEFAULT '#FFB6D5'
 );
-  
-    INSERT OR IGNORE INTO categories (name, color)
-    VALUES ('Learning', '#FFB6D5'),
-           ('Art', '#B9EFD5');
 
   CREATE TABLE IF NOT EXISTS calendar_events (
     id TEXT PRIMARY KEY,

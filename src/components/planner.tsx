@@ -74,6 +74,12 @@ export default function Planner() {
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [editingTaskTitle, setEditingTaskTitle] = useState("");
 
+  // React states for editing a category
+  // -----------------------------------------------------------------
+  const [editingCategory, setEditingCategory] = useState(false);
+  const [editingCategoryName, setEditingCategoryName] = useState("");
+  const [editingCategoryColor, setEditingCategoryColor] = useState("#FFB6D5");
+
   // React states for categories and navigation
   // -----------------------------------------------------------------
   const [categories, setCategories] = useState<CategoryInfo[]>([]);
@@ -231,6 +237,55 @@ export default function Planner() {
     }
   }
 
+  // Open the category editor with its current values
+  // -----------------------------------------------------------------
+  function openCategoryEditor(item: CategoryInfo) {
+    setEditingCategoryName(item.name);
+    setEditingCategoryColor(item.color);
+    setEditingCategory(true);
+  }
+
+  // Save category modifications in SQLite
+  // -----------------------------------------------------------------
+  async function editCategory() {
+    if (busy || !editingCategoryName.trim()) return;
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const response = await fetch("/api/categories", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          oldName: category,
+          name: editingCategoryName.trim(),
+          color: editingCategoryColor,
+        }),
+      });
+
+      if (!response.ok) {
+        const result = await response.json();
+        throw new Error(result.error ?? "Could not edit category");
+      }
+
+      // Refresh categories and their associated projects
+      await loadCategories();
+      await loadProjects();
+
+      setCategory(editingCategoryName.trim());
+      setEditingCategory(false);
+
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Unknown error"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // Send an operation to the SQLite backend and refresh the projects
   // -----------------------------------------------------------------
@@ -531,6 +586,51 @@ export default function Planner() {
         ))}
       </nav>
 
+      {/* Edit the selected category */}
+      {/* ----------------------------------------------------------- */}
+      {editingCategory && (
+        <form
+          className="category-edit-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void editCategory();
+          }}
+        >
+          <input
+            type="text"
+            aria-label="Edit category name"
+            value={editingCategoryName}
+            disabled={busy}
+            onChange={(event) =>
+              setEditingCategoryName(event.target.value)
+            }
+          />
+
+          <input
+            type="color"
+            aria-label="Edit category color"
+            value={editingCategoryColor}
+            disabled={busy}
+            onChange={(event) =>
+              setEditingCategoryColor(event.target.value)
+            }
+          />
+
+          <button type="submit" disabled={busy}>
+            Save
+          </button>
+
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => setEditingCategory(false)}
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
 
       {/* Display message when no categories exist */}
       {/* ----------------------------------------------------------- */}
@@ -567,6 +667,21 @@ export default function Planner() {
 
             <button type="submit" disabled={busy || !name.trim()}>
               Add project
+            </button>
+
+            <button
+              type="button"
+              className="text-button edit-category-button"
+              disabled={busy || editingCategory}
+              onClick={() => {
+                const item = categories.find(
+                  (item) => item.name === category
+                );
+
+                if (item) openCategoryEditor(item);
+              }}
+            >
+              ✎ Edit category
             </button>
 
             <button

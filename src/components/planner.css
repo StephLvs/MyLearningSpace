@@ -344,3 +344,39 @@
 .empty-message {
   color: var(--muted);
 }
+
+/* Category editing */
+/* ------------------------------------------------------- */
+
+.category-edit-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px;
+  margin-bottom: 15px;
+
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.category-edit-form input[type="text"] {
+  flex: 1;
+  max-width: 250px;
+}
+
+.category-edit-form input[type="color"] {
+  width: 45px;
+  height: 36px;
+  padding: 3px;
+  cursor: pointer;
+}
+
+.edit-category-button {
+  color: var(--muted);
+}
+
+.edit-category-button:hover {
+  color: var(--accent);
+}
