@@ -1,5 +1,13 @@
 import type { APIRoute } from "astro";
 import db from "../../lib/db";
+import {
+  createSchedule,
+  materializeThrough,
+  recurrenceHorizon,
+  isRepeatFrequency,
+  validRepeatStart,
+  validLocalDate,
+} from "../../lib/recurring";
 
 export const prerender = false;
 
@@ -21,6 +29,7 @@ type EventRow = {
   task_title: string | null;
   project_name: string | null;
   category_color: string | null;
+  series_id: string | null;  
 };
 
 type TaskLink = {
@@ -53,20 +62,38 @@ function isCalendarEvent(input: unknown): input is CalendarEvent {
 function findLinkedTask(eventId: string) {
   return db.prepare(`
     SELECT t.id, p.name AS project_name
-    FROM tasks t
+    FROM calendar_events e
+    JOIN tasks t ON e.task_id = t.id
     JOIN projects p ON p.id = t.project_id
-    WHERE 'task-' || t.id = ?
+    WHERE e.id = ?
   `).get(eventId) as TaskLink | undefined;
 }
 
 // GET: Read all calendar events, including linked task information
-export const GET: APIRoute = () => {
+export const GET: APIRoute = ({ request }) => {
+
+  // Generate recurring sessions up to the requested calendar date
+  const url = new URL(request.url);
+  const requestedEnd = url.searchParams.get("until");
+
+  if (requestedEnd && !validLocalDate(requestedEnd)) {
+    return fail("Invalid calendar date");
+  }
+
+  const horizon = recurrenceHorizon();
+
+  materializeThrough(
+    requestedEnd && requestedEnd > horizon
+      ? requestedEnd
+      : horizon
+  );
+
   const rows = db.prepare(`
-    SELECT e.id, e.title, e.start, e.end, e.all_day,
+    SELECT e.id, e.title, e.start, e.end, e.all_day, e.series_id,
            t.id AS task_id, t.title AS task_title, p.name AS project_name, 
            c.color AS category_color
     FROM calendar_events e
-    LEFT JOIN tasks t ON e.id = 'task-' || t.id
+    LEFT JOIN tasks t ON e.task_id = t.id
     LEFT JOIN projects p ON p.id = t.project_id
     LEFT JOIN categories c ON c.name = p.category
     ORDER BY e.start
@@ -85,25 +112,61 @@ export const GET: APIRoute = () => {
       taskId: row.task_id,
       taskTitle: row.task_title,
       projectName: row.project_name,
+      seriesId: row.series_id,
     },
   })), { headers: { "Cache-Control": "no-store" } });
 };
 
-// POST: Create an independent calendar event
+// POST: Create an ordinary or recurring calendar event
+// -----------------------------------------------------------------
 export const POST: APIRoute = async ({ request }) => {
   let input: unknown;
-  try { input = await request.json(); } catch { return fail("Invalid JSON"); }
-  if (!isCalendarEvent(input)) return fail("Invalid event data");
-  if (input.id.startsWith("task-")) return fail("Reserved event ID");
 
   try {
-    db.prepare(`
-      INSERT INTO calendar_events (id, title, start, end, all_day)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(input.id, input.title.trim(), input.start, input.end, input.allDay ? 1 : 0);
-    return Response.json({ success: true }, { status: 201 });
+    input = await request.json();
+  } catch {
+    return fail("Invalid JSON");
+  }
+
+  if (!isCalendarEvent(input))
+    return fail("Invalid event data");
+
+  const repeat = (
+    input as CalendarEvent & { repeat?: unknown }
+  ).repeat ?? "none";
+
+  if (
+    !isRepeatFrequency(repeat) ||
+    !validRepeatStart(input.start, repeat) ||
+    !validLocalDate(input.end)
+  ) {
+    return fail("Invalid recurrence");
+  }
+
+  if (input.id.startsWith("task-"))
+    return fail("Reserved event ID");
+
+  try {
+    db.transaction(() => {
+      createSchedule({
+        id: input.id,
+        taskId: null,
+        title: input.title.trim(),
+        start: input.start,
+        end: input.end,
+        allDay: input.allDay,
+        repeat,
+      });
+    })();
+
+    return Response.json(
+      { success: true },
+      { status: 201 }
+    );
+
   } catch (error) {
     console.error("Calendar POST failed:", error);
+
     return fail("Could not create event", 500);
   }
 };
@@ -134,9 +197,35 @@ export const PATCH: APIRoute = async ({ request }) => {
       `).run(title, input.start, input.end, input.allDay ? 1 : 0, input.id);
 
       if (linkedTask) {
+        // Update the shared task title and its earliest scheduled session
         db.prepare(`
-          UPDATE tasks SET title = ?, scheduled_start = ? WHERE id = ?
-        `).run(input.title.trim(), input.start, linkedTask.id);
+          UPDATE tasks
+          SET title = ?,
+              scheduled_start = (
+                SELECT MIN(start)
+                FROM calendar_events
+                WHERE task_id = ?
+              )
+          WHERE id = ?
+        `).run(
+          input.title.trim(),
+          linkedTask.id,
+          linkedTask.id
+        );
+
+        // Synchronize the title of every associated session
+        db.prepare(`
+          UPDATE calendar_events
+          SET title = ?
+          WHERE task_id = ?
+        `).run(title, linkedTask.id);
+
+        // Synchronize the title of future recurring task sessions
+        db.prepare(`
+          UPDATE recurring_series
+          SET title = ?
+          WHERE task_id = ?
+        `).run(title, linkedTask.id);
       }
     })();
     return Response.json({ success: true });
@@ -156,17 +245,42 @@ export const DELETE: APIRoute = async ({ request }) => {
   const id = (input as { id?: unknown }).id;
   if (typeof id !== "string" || !id || id.length > 200) return fail("Invalid event ID");
 
-  const existing = db.prepare("SELECT id FROM calendar_events WHERE id = ?").get(id);
+  const existing = db.prepare(`
+    SELECT id, series_id
+    FROM calendar_events
+    WHERE id = ?
+  `).get(id) as
+    | { id: string; series_id: string | null }
+    | undefined;
+
+  const scope = (input as { scope?: unknown }).scope;
   if (!existing) return fail("Event not found", 404);
   const linkedTask = findLinkedTask(id);
   if (id.startsWith("task-") && !linkedTask) return fail("Linked task not found", 409);
 
   try {
     db.transaction(() => {
-      db.prepare("DELETE FROM calendar_events WHERE id = ?").run(id);
+      if (scope === "series" && existing.series_id) {
+        // Delete the recurrence rule and all its generated sessions
+        db.prepare(`
+          DELETE FROM recurring_series WHERE id = ?
+        `).run(existing.series_id);
+      } else {
+        // Delete only the selected occurrence
+        db.prepare(`
+          DELETE FROM calendar_events WHERE id = ?
+        `).run(id);
+      }
       if (linkedTask) {
-        db.prepare("UPDATE tasks SET scheduled_start = NULL WHERE id = ?")
-          .run(linkedTask.id);
+        db.prepare(`
+          UPDATE tasks
+          SET scheduled_start = (
+            SELECT MIN(start)
+            FROM calendar_events
+            WHERE task_id = ?
+          )
+          WHERE id = ?
+        `).run(linkedTask.id, linkedTask.id);
       }
     })();
     return Response.json({ success: true });

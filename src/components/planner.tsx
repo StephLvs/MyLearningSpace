@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import "./planner.css";
 import DateTimePicker from "./DateTimePicker";
 import { createPortal } from "react-dom";
+import RepeatSelect from "./RepeatSelect";
+import type { RepeatFrequency } from "../lib/recurring";
 
 // Data structures for projects and tasks
 // -----------------------------------------------------------------
@@ -19,7 +21,9 @@ type Task = {
   id: string;
   title: string;
   completed: boolean;
-  scheduledStart: string | null; // Optional scheduled start date; null when not scheduled
+  scheduledStart: string | null; // Next upcoming scheduled session
+  scheduledDuration: number | null;
+  repeat: RepeatFrequency;
 };
 
 type Project = {
@@ -70,6 +74,9 @@ export default function Planner() {
   const [taskInputs, setTaskInputs] = useState<Record<string, string>>({});
   const [scheduleInputs, setScheduleInputs] = useState<Record<string, string>>({});
   const [durationInputs, setDurationInputs] = useState<Record<string, string>>({});
+  const [repeatInputs, setRepeatInputs] = useState<
+    Record<string, RepeatFrequency>
+  >({});
   // React states for editing a task
   // -----------------------------------------------------------------
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
@@ -449,36 +456,63 @@ export default function Planner() {
 
   // Function to schedule a task as a calendar event and save it to SQLite
   // The API updates both the task and the calendar event in one transaction
+  // Schedule ordinary or recurring task sessions
   // -----------------------------------------------------------------
   async function scheduleTask(task: Task) {
     const start =
       scheduleInputs[task.id] ??
       task.scheduledStart;
 
-    const duration = Number(durationInputs[task.id] ?? "60");
+    const duration = Number(
+      durationInputs[task.id] ??
+      task.scheduledDuration ??
+      60
+    );
 
-    // Verify that the starting time and duration are valid
+    const repeat =
+      repeatInputs[task.id] ??
+      task.repeat;
+
     if (
       !start ||
       !Number.isInteger(duration) ||
       duration < 15 ||
       duration > 1440
     ) {
-
-      setError("Choose a valid time and duration (15–1440 minutes).");
+      setError("Choose a valid time and duration.");
       return;
     }
 
-    // The server calculates the ending time and saves the event
+    if (
+      task.repeat !== "none" &&
+      !window.confirm(
+        "Replace the entire existing recurring schedule?"
+      )
+    ) {
+      return;
+    }
+
     const success = await runAction("scheduleTask", {
       taskId: task.id,
       start,
       duration,
+      repeat,
     });
 
     if (success) {
-      // Clear the temporary input so the saved time is displayed
       setScheduleInputs((previous) => {
+        const updated = { ...previous };
+        delete updated[task.id];
+        return updated;
+      });
+
+      setDurationInputs((previous) => {
+        const updated = { ...previous };
+        delete updated[task.id];
+        return updated;
+      });
+
+      setRepeatInputs((previous) => {
         const updated = { ...previous };
         delete updated[task.id];
         return updated;
@@ -879,53 +913,59 @@ export default function Planner() {
                         )}
                       </div>
 
-
-                      {/* Schedule the task in the Calendar */}
+                      {/* Schedule the next task session */}
                       {/* ----------------------------------------- */}
                       <div className="schedule-controls">
-                        <DateTimePicker
-                          ariaLabel={`Schedule ${task.title}`}
-                          value={
-                            scheduleInputs[task.id] ??
-                            task.scheduledStart ??
-                            ""
-                          }
-                          onChange={(value) =>
-                            setScheduleInputs((previous) => ({
-                              ...previous,
-                              [task.id]: value,
-                            }))
-                          }
-                          disabled={busy}
-                        />
+                        <label className="next-session-label">
+                          Next session
 
-                        <input
-                          type="text"
-                          aria-label={`End date for ${task.title}`}
-                          placeholder="End date"
-                          value={calculateEndDate(
-                            scheduleInputs[task.id] ??
-                            task.scheduledStart ??
-                            "",
-                            Number(durationInputs[task.id] ?? "60")
-                          )}
-                          readOnly
-                        />
+                          <DateTimePicker
+                            ariaLabel={`Schedule ${task.title}`}
+                            value={
+                              scheduleInputs[task.id] ??
+                              task.scheduledStart ??
+                              ""
+                            }
+                            onChange={(value) =>
+                              setScheduleInputs((previous) => ({
+                                ...previous,
+                                [task.id]: value,
+                              }))
+                            }
+                            disabled={busy}
+                          />
+                        </label>
 
                         <input
                           type="number"
                           min="15"
                           max="1440"
                           step="15"
-                          aria-label={`Duration for ${task.title} in minutes`}
+                          aria-label={`Duration for ${task.title}`}
                           value={
-                            durationInputs[task.id] ?? "60"
+                            durationInputs[task.id] ??
+                            task.scheduledDuration ??
+                            60
                           }
                           disabled={busy}
                           onChange={(event) =>
                             setDurationInputs((previous) => ({
                               ...previous,
                               [task.id]: event.target.value,
+                            }))
+                          }
+                        />
+
+                        <RepeatSelect
+                          value={
+                            repeatInputs[task.id] ??
+                            task.repeat
+                          }
+                          disabled={busy}
+                          onChange={(value) =>
+                            setRepeatInputs((previous) => ({
+                              ...previous,
+                              [task.id]: value,
                             }))
                           }
                         />

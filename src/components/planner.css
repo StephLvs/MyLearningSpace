@@ -457,6 +457,7 @@
   cursor: pointer;
 }
 
+
 /* Popup buttons */
 
 .category-modal-actions {
@@ -482,4 +483,24 @@
 .category-save-button {
   background: var(--mint);
   color: #286649;
+}
+
+/* Recurring task scheduling */
+/* ------------------------------------------------------- */
+
+.schedule-controls .next-session-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  margin-bottom: 0;
+  color: var(--muted);
+}
+
+.schedule-controls select {
+  min-width: 150px;
+}
+
+.schedule-controls {
+  align-items: flex-end;
 }

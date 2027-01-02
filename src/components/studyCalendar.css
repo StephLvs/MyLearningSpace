@@ -88,3 +88,19 @@
   padding: 0 4px;
   line-height: 1;
 }
+
+/* Recurring calendar events */
+/* ------------------------------------------------------- */
+
+.event-modal select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--text);
+}
+
+.modal-actions {
+  flex-wrap: wrap;
+}

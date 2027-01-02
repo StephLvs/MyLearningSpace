@@ -1,6 +1,19 @@
 
 import type { APIRoute } from "astro";
 import db from "../../lib/db";
+import {
+  createSchedule,
+  materializeThrough,
+  recurrenceHorizon,
+  isRepeatFrequency,
+  validRepeatStart,
+  localDateTime,
+  addMinutes,
+} from "../../lib/recurring";
+
+import type {
+  RepeatFrequency
+} from "../../lib/recurring";
 
 export const prerender = false;
 
@@ -16,6 +29,8 @@ type TaskRow = {
   title: string;
   completed: number;
   scheduled_start: string | null;
+  scheduled_duration: number | null;
+  frequency: RepeatFrequency | null;
 };
 
 const badRequest = (message: string, status = 400) =>
@@ -37,10 +52,41 @@ export const GET: APIRoute = () => {
     "SELECT id, name, category FROM projects ORDER BY rowid"
   ).all() as ProjectRow[];
 
-  const tasks = db.prepare(
-    `SELECT id, project_id, title, completed, scheduled_start
-     FROM tasks ORDER BY rowid`
-  ).all() as TaskRow[];
+  // Generate upcoming recurring sessions
+  materializeThrough(recurrenceHorizon());
+
+  const now = localDateTime(new Date());
+
+  const tasks = db.prepare(`
+    SELECT
+      t.id,
+      t.project_id,
+      t.title,
+      t.completed,
+      e.start AS scheduled_start,
+
+      ROUND(
+        (julianday(e.end) - julianday(e.start)) * 1440
+      ) AS scheduled_duration,
+
+      r.frequency
+
+    FROM tasks t
+
+    LEFT JOIN calendar_events e ON e.id = (
+      SELECT id
+      FROM calendar_events
+      WHERE task_id = t.id
+        AND start >= ?
+      ORDER BY start, id
+      LIMIT 1
+    )
+
+    LEFT JOIN recurring_series r
+      ON r.task_id = t.id
+
+    ORDER BY t.rowid
+  `).all(now) as TaskRow[];
 
   return Response.json(
     projects.map((project) => ({
@@ -52,6 +98,8 @@ export const GET: APIRoute = () => {
           title: task.title,
           completed: Boolean(task.completed),
           scheduledStart: task.scheduled_start,
+          scheduledDuration: task.scheduled_duration,
+          repeat: task.frequency ?? "none",
         })),
     })),
     { headers: { "Cache-Control": "no-store" } }
@@ -102,19 +150,10 @@ export const POST: APIRoute = async ({ request }) => {
         if (!validId(body.projectId))
           return badRequest("Invalid project ID");
 
-        db.transaction(() => {
-          db.prepare(`
-            DELETE FROM calendar_events
-            WHERE id IN (
-              SELECT 'task-' || id FROM tasks
-              WHERE project_id = ?
-            )
-          `).run(body.projectId);
+        db.prepare(`
+          DELETE FROM projects WHERE id = ?
+        `).run(body.projectId);
 
-          db.prepare(
-            "DELETE FROM projects WHERE id = ?"
-          ).run(body.projectId);
-        })();
         break;
       }
 
@@ -169,9 +208,26 @@ export const POST: APIRoute = async ({ request }) => {
 
           db.prepare(`
             UPDATE calendar_events
-            SET title = ?
-            WHERE id = ?
-          `).run(title.trim(), `task-${taskId}`);
+            SET title = (
+              SELECT p.name
+              FROM projects p
+              JOIN tasks t ON t.project_id = p.id
+              WHERE t.id = ?
+            ) || ': ' || ?
+            WHERE task_id = ?
+          `).run(taskId, title.trim(), taskId);
+
+          // Update the title used for future recurring sessions
+          db.prepare(`
+            UPDATE recurring_series
+            SET title = (
+              SELECT p.name
+              FROM projects p
+              JOIN tasks t ON t.project_id = p.id
+              WHERE t.id = ?
+            ) || ': ' || ?
+            WHERE task_id = ?
+          `).run(taskId, title.trim(), taskId);
         })();
 
         break;
@@ -181,42 +237,31 @@ export const POST: APIRoute = async ({ request }) => {
         if (!validId(body.taskId))
           return badRequest("Invalid task ID");
 
-        db.transaction(() => {
-          db.prepare(
-            "DELETE FROM calendar_events WHERE id = ?"
-          ).run(`task-${body.taskId}`);
+        db.prepare(`
+          DELETE FROM tasks WHERE id = ?
+        `).run(body.taskId);
 
-          db.prepare(
-            "DELETE FROM tasks WHERE id = ?"
-          ).run(body.taskId);
-        })();
         break;
       }
 
       case "scheduleTask": {
-        if (!validId(body.taskId) ||
-            typeof body.start !== "string" ||
-            !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(body.start) ||
-            !Number.isInteger(body.duration) ||
-            (body.duration as number) < 15 ||
-            (body.duration as number) > 1440)
+        const repeat = body.repeat ?? "none";
+
+        if (
+          !validId(body.taskId) ||
+          typeof body.start !== "string" ||
+          !Number.isInteger(body.duration) ||
+          (body.duration as number) < 15 ||
+          (body.duration as number) > 1440 ||
+          !isRepeatFrequency(repeat) ||
+          !validRepeatStart(body.start, repeat)
+        ) {
           return badRequest("Invalid schedule");
+        }
 
         const start = body.start;
         const duration = body.duration as number;
-        const startDate = new Date(start);
-
-        if (Number.isNaN(startDate.getTime()))
-          return badRequest("Invalid start date");
-
-        const endDate = new Date(
-          startDate.getTime() + duration * 60000
-        );
-
-        const offset = endDate.getTimezoneOffset() * 60000;
-        const end = new Date(endDate.getTime() - offset)
-          .toISOString()
-          .slice(0, 16);
+        const end = addMinutes(start, duration);
 
         const task = db.prepare(`
           SELECT t.id, t.title, p.name AS project_name
@@ -224,28 +269,39 @@ export const POST: APIRoute = async ({ request }) => {
           JOIN projects p ON t.project_id = p.id
           WHERE t.id = ?
         `).get(body.taskId) as
-          | { id: string; title: string; project_name: string }
+          | {
+              id: string;
+              title: string;
+              project_name: string;
+            }
           | undefined;
 
         if (!task)
           return badRequest("Task not found", 404);
 
         db.transaction(() => {
+          // Remove the previous recurring schedule
           db.prepare(`
-            INSERT INTO calendar_events
-              (id, title, start, end, all_day)
-            VALUES (?, ?, ?, ?, 0)
-            ON CONFLICT(id) DO UPDATE SET
-              title = excluded.title,
-              start = excluded.start,
-              end = excluded.end,
-              all_day = 0
-          `).run(
-            `task-${task.id}`,
-            `${task.project_name}: ${task.title}`,
+            DELETE FROM recurring_series
+            WHERE task_id = ?
+          `).run(task.id);
+
+          // Remove remaining ordinary sessions
+          db.prepare(`
+            DELETE FROM calendar_events
+            WHERE task_id = ?
+          `).run(task.id);
+
+          // Create the new schedule
+          createSchedule({
+            id: crypto.randomUUID(),
+            taskId: task.id,
+            title: `${task.project_name}: ${task.title}`,
             start,
-            end
-          );
+            end,
+            allDay: false,
+            repeat,
+          });
 
           db.prepare(`
             UPDATE tasks
@@ -253,6 +309,7 @@ export const POST: APIRoute = async ({ request }) => {
             WHERE id = ?
           `).run(start, task.id);
         })();
+
         break;
       }
 

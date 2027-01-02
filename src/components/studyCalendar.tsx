@@ -1,6 +1,6 @@
 // React, FullCalendar, CSS Imports
 // -----------------------------------------------------------------
-import { useEffect, useState } from "react"; // React hooks for state and lifecycle management
+import { useRef, useState } from "react"; // React hooks for state and lifecycle management
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -14,7 +14,8 @@ import type {
 } from "@fullcalendar/core";
 import DateTimePicker from "./DateTimePicker";
 import "./studyCalendar.css";
-
+import RepeatSelect from "./RepeatSelect";
+import type { RepeatFrequency } from "../lib/recurring";
 // Event's data structure
 // -----------------------------------------------------------------
 type CalendarEvent = {
@@ -27,6 +28,7 @@ type CalendarEvent = {
     taskId: string | null;
     taskTitle: string | null;
     projectName: string | null;
+    seriesId: string | null;
   };
 };
 
@@ -61,36 +63,35 @@ export default function StudyCalendar() {
   const [showEditor, setShowEditor] = useState(false);
   const [isPlannerTask, setIsPlannerTask] = useState(false);
 
-  // Load events from the server when the component mounts
-  useEffect(() => {
-    let active = true;
+  const [repeat, setRepeat] = useState<RepeatFrequency>("none");
 
-    async function loadEvents() {
-      try {
-        const response = await fetch("/api/events", { cache: "no-store" });
-        if (!response.ok) throw new Error("Could not load calendar events");
+  // Track the visible calendar range and prevent stale API responses
+  const rangeEnd = useRef("");
+  const requestSequence = useRef(0);
 
-        const savedEvents: CalendarEvent[] = await response.json();
-        if (active) {
-          setEvents(savedEvents);
-          setLoaded(true);
-        }
-      } catch (error) {
-        console.error("Error loading events:", error);
-        if (active) setError("Could not load calendar events.");
-      }
-    }
-
-    void loadEvents();
-    return () => { active = false; };
-  }, []);
-
-  // Reload calendar events after an API modification
+  // Load calendar events for the requested period
+  // -----------------------------------------------------------------
   const refreshEvents = async () => {
-    const response = await fetch("/api/events", { cache: "no-store" });
-    if (!response.ok) throw new Error("Could not refresh calendar events");
-    const savedEvents: CalendarEvent[] = await response.json();
-    setEvents(savedEvents);
+    const sequence = ++requestSequence.current;
+
+    const url = rangeEnd.current
+      ? `/api/events?until=${encodeURIComponent(rangeEnd.current)}`
+      : "/api/events";
+
+    const response = await fetch(url, {
+      cache: "no-store",
+    });
+
+    if (!response.ok)
+      throw new Error("Could not load calendar events");
+
+    const savedEvents: CalendarEvent[] =
+      await response.json();
+
+    if (sequence === requestSequence.current) {
+      setEvents(savedEvents);
+      setLoaded(true);
+    }
   };
 
   // Save individual changes through the server API, rather than replacing every event
@@ -122,6 +123,7 @@ export default function StudyCalendar() {
     setError("");
     setShowEditor(true);
     selection.view.calendar.unselect();
+    setRepeat("none");
   };
 
   const openExistingEvent = (info: EventClickArg) => {
@@ -169,7 +171,12 @@ export default function StudyCalendar() {
     setBusy(true);
     setError("");
     try {
-      await requestEvent(editingId ? "PATCH" : "POST", updated);
+      await requestEvent(
+        editingId ? "PATCH" : "POST",
+        editingId
+          ? updated
+          : { ...updated, repeat }
+      );
       await refreshEvents();
       setShowEditor(false); // close editor modal
     } catch (error) {
@@ -180,19 +187,26 @@ export default function StudyCalendar() {
     }
   };
 
-  const deleteEvent = async () => {
+  const deleteEvent = async (wholeSeries = false) => {
     if (!editingId || busy) return;
+
     const confirmed = window.confirm(
-      isPlannerTask
-        ? "Unschedule this task? The task will remain in Planner."
-        : "Delete this event?"
+      wholeSeries
+        ? "Delete the entire recurring series, including all its sessions?"
+        : isPlannerTask
+          ? "Unschedule this session?"
+          : "Delete this event?"
     );
+
     if (!confirmed) return;
 
     setBusy(true);
     setError("");
     try {
-      await requestEvent("DELETE", { id: editingId });
+      await requestEvent("DELETE", {
+        id: editingId,
+        scope: wholeSeries ? "series" : "single",
+      });
       await refreshEvents();
       setShowEditor(false);
     } catch (error) {
@@ -290,6 +304,13 @@ export default function StudyCalendar() {
         expandRows={true}
         dayMaxEvents={true}
         events={events}
+        datesSet={(info) => {
+          rangeEnd.current = toLocalDateTime(info.end);
+
+          void refreshEvents().catch((error) => {
+            setError(error.message);
+          });
+        }}
         select={openNewEvent}
         // event-driven callbacks : detects user interactions and then calls the handler function
         eventClick={openExistingEvent}
@@ -347,13 +368,36 @@ export default function StudyCalendar() {
                 All-day event
               </label>
             )}
+            {/* Recurrence settings for new calendar events */}
+            {!editingId && (
+              <label>
+                Repeat
 
+                <RepeatSelect
+                  value={repeat}
+                  onChange={setRepeat}
+                  disabled={busy}
+                />
+              </label>
+            )}
             <div className="modal-actions">
               {editingId && (
                 <button className="danger" onClick={() => void deleteEvent()} disabled={busy}>
                   {isPlannerTask ? "Unschedule" : "Delete"}
                 </button>
               )}
+              {editingId &&
+                events.find(
+                  (event) => event.id === editingId
+                )?.extendedProps?.seriesId && (
+                  <button
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => void deleteEvent(true)}
+                  >
+                    Delete series
+                  </button>
+                )}             
               <button onClick={() => setShowEditor(false)} disabled={busy}>
                 Cancel
               </button>
